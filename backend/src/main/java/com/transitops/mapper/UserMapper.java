@@ -58,6 +58,7 @@ public class UserMapper {
         dto.setDateCreated(membership.getDateCreated());
         dto.setLastUpdated(membership.getLastUpdated());
         dto.setEnabled(membership.isEnabled());
+        dto.setRole(membership.getRole());
         if (membership.getUser() != null) {
             dto.setUserId(membership.getUser().getId());
             dto.setUserEmail(membership.getUser().getEmail());

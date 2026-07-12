@@ -1,0 +1,53 @@
+- generic [active] [ref=f2e1]:
+  - heading "TransitOps" [level=1] [ref=f2e2]
+  - heading "API Test Console" [level=2] [ref=f2e3]
+  - generic [ref=f2e4]:
+    - textbox "Base URL" [ref=f2e5]: http://localhost:8089/api
+    - button "Clear Token" [ref=f2e6] [cursor=pointer]
+  - generic [ref=f2e7]: No token — register or login first.
+  - generic [ref=f2e8]:
+    - generic [ref=f2e9]:
+      - heading "1. Register" [level=3] [ref=f2e10]
+      - generic [ref=f2e11]:
+        - generic [ref=f2e12]: First Name
+        - textbox [ref=f2e13]: John
+      - generic [ref=f2e14]:
+        - generic [ref=f2e15]: Last Name
+        - textbox [ref=f2e16]: Doe
+      - generic [ref=f2e17]:
+        - generic [ref=f2e18]: Email
+        - textbox [ref=f2e19]: john@example.com
+      - generic [ref=f2e20]:
+        - generic [ref=f2e21]: Password
+        - textbox [ref=f2e22]: secret123
+      - button "Register" [ref=f2e23] [cursor=pointer]
+    - generic [ref=f2e25]:
+      - heading "2. Login" [level=3] [ref=f2e26]
+      - generic [ref=f2e27]:
+        - generic [ref=f2e28]: Email
+        - textbox [ref=f2e29]: john@example.com
+      - generic [ref=f2e30]:
+        - generic [ref=f2e31]: Password
+        - textbox [ref=f2e32]: secret123
+      - button "Login" [ref=f2e33] [cursor=pointer]
+  - generic [ref=f2e35]:
+    - heading "3. Create Organization" [level=3] [ref=f2e36]
+    - generic [ref=f2e37]:
+      - generic [ref=f2e38]: Org Name
+      - textbox [ref=f2e39]: My Fleet
+    - generic [ref=f2e40]:
+      - generic [ref=f2e41]: Timezone
+      - textbox [ref=f2e42]: Asia/Kolkata
+    - generic [ref=f2e43]:
+      - generic [ref=f2e44]: Country
+      - textbox [ref=f2e45]: IN
+    - generic [ref=f2e46]:
+      - generic [ref=f2e47]: Mobile
+      - textbox [ref=f2e48]
+    - button "Create Organization" [ref=f2e49] [cursor=pointer]
+  - generic [ref=f2e51]:
+    - heading "4. Get Organizations (requires org_id)" [level=3] [ref=f2e52]
+    - generic [ref=f2e53]:
+      - generic [ref=f2e54]: Org ID
+      - textbox [ref=f2e55]
+    - button "Get Organization" [ref=f2e56] [cursor=pointer]

@@ -157,6 +157,10 @@ public class PermissionConfig {
         return levels.get(level);
     }
 
+    public Set<String> getFeatureNames() {
+        return features.keySet();
+    }
+
     public void validateAccess(Map<String, String> access) {
         for (Map.Entry<String, String> e : access.entrySet()) {
             Map<String, List<String>> levels = features.get(e.getKey());

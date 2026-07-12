@@ -1,15 +1,21 @@
 package com.transitops.service;
 
 import com.transitops.dao.OrganizationDao;
+import com.transitops.dao.UserDao;
+import com.transitops.dao.UserOrganizationDao;
 import com.transitops.dao.customQuery.OrganizationJpaQueries;
 import com.transitops.dto.OrganizationDto;
 import com.transitops.dto.OrganizationListFilterDto;
 import com.transitops.entity.Organization;
+import com.transitops.entity.User;
+import com.transitops.entity.UserOrganization;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.OrganizationMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +27,8 @@ public class OrganizationService {
     private final OrganizationDao organizationDao;
     private final OrganizationJpaQueries organizationJpaQueries;
     private final OrganizationMapper organizationMapper;
+    private final UserDao userDao;
+    private final UserOrganizationDao userOrganizationDao;
 
     @Transactional(readOnly = true)
     public OrganizationDto get(String id) {
@@ -34,7 +42,21 @@ public class OrganizationService {
 
     public OrganizationDto create(OrganizationDto dto) {
         Organization entity = organizationMapper.toEntity(dto);
-        return organizationMapper.toDto(organizationDao.save(entity));
+        Organization saved = organizationDao.save(entity);
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof String userId) {
+            userDao.findById(userId).ifPresent(creator -> {
+                UserOrganization membership = new UserOrganization();
+                membership.setUser(creator);
+                membership.setOrganization(saved);
+                membership.setRole("admin");
+                membership.setEnabled(true);
+                userOrganizationDao.save(membership);
+            });
+        }
+
+        return organizationMapper.toDto(organizationDao.save(saved));
     }
 
     public OrganizationDto update(String id, OrganizationDto dto) {

@@ -29,6 +29,8 @@ public class SecurityConfig {
                                 "/api/organizations/**",
                                 "/api/users/**",
                                 "/api/vehicles/**",
+                                "/api/fuel-logs/**",
+                                "/api/expenses/**"
                                 "/api/drivers/**",
                                 "/api/trips/**",
                                 "/api/maintenance-logs/**"

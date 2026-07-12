@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -14,13 +15,23 @@ function useSelectCtx() {
 
 // ─── Root ─────────────────────────────────────────────────────────────────────
 
-function Select({ value, onValueChange, defaultValue, children, disabled }) {
+function Select({ value, onValueChange, defaultValue, children, disabled, className }) {
   const [open, setOpen] = React.useState(false);
   const [internalVal, setInternalVal] = React.useState(defaultValue ?? "");
+  const [labels, setLabels] = React.useState({});
   const rootRef = React.useRef(null);
+  const triggerRef = React.useRef(null);
+  const contentRef = React.useRef(null);
 
   const controlled = value !== undefined;
   const currentVal = controlled ? value : internalVal;
+
+  const registerLabel = React.useCallback((val, label) => {
+    setLabels((prev) => {
+      if (prev[val] === label) return prev;
+      return { ...prev, [val]: label };
+    });
+  }, []);
 
   const handleSelect = (val) => {
     if (!controlled) setInternalVal(val);
@@ -28,19 +39,33 @@ function Select({ value, onValueChange, defaultValue, children, disabled }) {
     setOpen(false);
   };
 
-  // Close on outside click
   React.useEffect(() => {
     if (!open) return;
     const handler = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
+      const t = e.target;
+      if (triggerRef.current?.contains(t)) return;
+      if (contentRef.current?.contains(t)) return;
+      setOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
   return (
-    <SelectContext.Provider value={{ open, setOpen, currentVal, handleSelect, disabled }}>
-      <div ref={rootRef} className="relative inline-block">
+    <SelectContext.Provider
+      value={{
+        open,
+        setOpen,
+        currentVal,
+        handleSelect,
+        disabled,
+        labels,
+        registerLabel,
+        triggerRef,
+        contentRef,
+      }}
+    >
+      <div ref={rootRef} className={cn("relative inline-block", className)}>
         {children}
       </div>
     </SelectContext.Provider>
@@ -50,10 +75,20 @@ function Select({ value, onValueChange, defaultValue, children, disabled }) {
 // ─── Trigger ─────────────────────────────────────────────────────────────────
 
 const SelectTrigger = React.forwardRef(({ className, children, ...props }, ref) => {
-  const { open, setOpen, disabled } = useSelectCtx();
+  const { open, setOpen, disabled, triggerRef } = useSelectCtx();
+
+  const setRefs = React.useCallback(
+    (node) => {
+      triggerRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref, triggerRef]
+  );
+
   return (
     <button
-      ref={ref}
+      ref={setRefs}
       type="button"
       role="combobox"
       aria-expanded={open}
@@ -84,52 +119,121 @@ SelectTrigger.displayName = "SelectTrigger";
 // ─── Value ────────────────────────────────────────────────────────────────────
 
 function SelectValue({ placeholder }) {
-  const { currentVal } = useSelectCtx();
+  const { currentVal, labels } = useSelectCtx();
+  const display = currentVal ? (labels[currentVal] ?? currentVal) : null;
   return (
-    <span className={cn("truncate", !currentVal && "text-muted-foreground")}>
-      {currentVal || placeholder || "Select…"}
+    <span className={cn("truncate text-left", !display && "text-muted-foreground")}>
+      {display || placeholder || "Select…"}
     </span>
   );
 }
 
-// ─── Content (dropdown panel) ─────────────────────────────────────────────────
+// ─── Content (portaled so tables / overflow don't clip it) ────────────────────
 
 const SelectContent = React.forwardRef(({ className, children, ...props }, ref) => {
-  const { open } = useSelectCtx();
-  if (!open) return null;
-  return (
+  const { open, triggerRef, contentRef } = useSelectCtx();
+  const [pos, setPos] = React.useState({ top: 0, left: 0, width: 0 });
+
+  const setContentRefs = React.useCallback(
+    (node) => {
+      contentRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref, contentRef]
+  );
+
+  const updatePosition = React.useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const menuMaxH = 240;
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const openUp = spaceBelow < Math.min(menuMaxH, 160) && rect.top > spaceBelow;
+    setPos({
+      top: openUp ? undefined : rect.bottom + 4,
+      bottom: openUp ? window.innerHeight - rect.top + 4 : undefined,
+      left: Math.min(rect.left, window.innerWidth - Math.max(rect.width, 140) - 8),
+      width: Math.max(rect.width, 140),
+    });
+  }, [triggerRef]);
+
+  React.useLayoutEffect(() => {
+    updatePosition();
+  }, [open, updatePosition]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const onScrollOrResize = () => updatePosition();
+    window.addEventListener("resize", onScrollOrResize);
+    // capture scroll from nested overflow containers (tables, pages)
+    window.addEventListener("scroll", onScrollOrResize, true);
+    return () => {
+      window.removeEventListener("resize", onScrollOrResize);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+    };
+  }, [open, updatePosition]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      ref={ref}
+      ref={setContentRefs}
+      hidden={!open}
+      style={{
+        position: "fixed",
+        top: pos.top,
+        bottom: pos.bottom,
+        left: pos.left,
+        width: pos.width,
+        zIndex: 9999,
+      }}
       className={cn(
-        "absolute left-0 top-full z-50 mt-1 min-w-full overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg",
+        "overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-lg",
         "animate-in fade-in-0 zoom-in-95 duration-100",
+        !open && "pointer-events-none",
         className
       )}
       {...props}
     >
-      <div className="p-1 space-y-0.5">
-        {children}
-      </div>
-    </div>
+      <div className="p-1 space-y-0.5 max-h-60 overflow-y-auto">{children}</div>
+    </div>,
+    document.body
   );
 });
 SelectContent.displayName = "SelectContent";
 
 // ─── Item ─────────────────────────────────────────────────────────────────────
 
-const SelectItem = React.forwardRef(({ className, value, children, ...props }, ref) => {
-  const { currentVal, handleSelect } = useSelectCtx();
+const SelectItem = React.forwardRef(({ className, value, children, disabled, ...props }, ref) => {
+  const { currentVal, handleSelect, registerLabel } = useSelectCtx();
   const selected = currentVal === value;
+  const label =
+    typeof children === "string" || typeof children === "number"
+      ? String(children)
+      : React.Children.toArray(children)
+          .map((c) => (typeof c === "string" || typeof c === "number" ? c : ""))
+          .join("") || String(value);
+
+  React.useEffect(() => {
+    registerLabel(value, label.trim() || String(value));
+  }, [value, label, registerLabel]);
+
   return (
     <div
       ref={ref}
       role="option"
       aria-selected={selected}
-      onClick={() => handleSelect(value)}
+      aria-disabled={disabled || undefined}
+      onClick={() => {
+        if (disabled) return;
+        handleSelect(value);
+      }}
       className={cn(
         "relative flex cursor-pointer select-none items-center rounded-sm px-3 py-1.5 text-xs font-medium text-foreground outline-none transition-colors",
         "hover:bg-accent hover:text-accent-foreground",
         selected && "bg-accent text-accent-foreground",
+        disabled && "opacity-50 pointer-events-none",
         className
       )}
       {...props}
@@ -141,13 +245,9 @@ const SelectItem = React.forwardRef(({ className, value, children, ...props }, r
 });
 SelectItem.displayName = "SelectItem";
 
-// ─── Separator ────────────────────────────────────────────────────────────────
-
 function SelectSeparator({ className }) {
   return <div className={cn("-mx-1 my-1 h-px bg-border", className)} />;
 }
-
-// ─── Label ────────────────────────────────────────────────────────────────────
 
 function SelectLabel({ className, children }) {
   return (

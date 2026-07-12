@@ -69,8 +69,14 @@ export default function VehiclesPage() {
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [totalMatched, setTotalMatched] = useState(0);
+  const [statusCounts, setStatusCounts] = useState({
+    AVAILABLE: 0, ON_TRIP: 0, IN_SHOP: 0, RETIRED: 0,
+  });
+  const [fleetTotal, setFleetTotal] = useState(0);
 
   const [search, setSearch]             = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterType, setFilterType]     = useState('All Types');
   const [filterStatus, setFilterStatus] = useState('All Statuses');
   const [sortKey, setSortKey]           = useState('registrationNumber');
@@ -82,13 +88,46 @@ export default function VehiclesPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [selectedId, setSelectedId] = useState(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchStatusCounts = async () => {
+    if (!currentOrg) return;
+    try {
+      const res = await vehicleService.list(currentOrg.id, { size: 100 });
+      const all = res.data || [];
+      setFleetTotal(res.paging?.totalElements ?? all.length);
+      setStatusCounts(
+        Object.fromEntries(
+          ['AVAILABLE', 'ON_TRIP', 'IN_SHOP', 'RETIRED'].map((s) => [
+            s,
+            all.filter((v) => v.status === s).length,
+          ])
+        )
+      );
+    } catch (_) {
+      /* counts are secondary */
+    }
+  };
+
   const fetchVehicles = async () => {
     if (!currentOrg) return;
     try {
       setLoading(true);
       setApiError(null);
-      const res = await vehicleService.list(currentOrg.id);
+      const params = {
+        size: 100,
+        sort: `${sortKey},${sortAsc ? 'asc' : 'desc'}`,
+      };
+      if (filterStatus !== 'All Statuses') params.status = filterStatus;
+      if (filterType !== 'All Types') params.type = filterType;
+      if (debouncedSearch) params.search = debouncedSearch;
+
+      const res = await vehicleService.list(currentOrg.id, params);
       setVehicles(res.data || []);
+      setTotalMatched(res.paging?.totalElements ?? (res.data || []).length);
     } catch (err) {
       console.error('Fetch vehicles failed:', err);
       setApiError(err.message || 'Failed to fetch vehicles from server.');
@@ -98,26 +137,17 @@ export default function VehiclesPage() {
   };
 
   useEffect(() => {
-    fetchVehicles();
+    fetchStatusCounts();
   }, [currentOrg]);
 
+  useEffect(() => {
+    fetchVehicles();
+  }, [currentOrg, filterType, filterStatus, debouncedSearch, sortKey, sortAsc]);
+
   const toggleSort = (key) => {
-    if (sortKey === key) setSortAsc(a => !a);
+    if (sortKey === key) setSortAsc((a) => !a);
     else { setSortKey(key); setSortAsc(true); }
   };
-
-  const filtered = vehicles
-    .filter(v =>
-      (filterType   === 'All Types'    || v.type   === filterType)   &&
-      (filterStatus === 'All Statuses' || v.status === filterStatus) &&
-      [v.registrationNumber, v.name, v.region].some(s => 
-        (s || '').toLowerCase().includes(search.toLowerCase())
-      )
-    )
-    .sort((a, b) => {
-      const [va, vb] = [String(a[sortKey] ?? ''), String(b[sortKey] ?? '')];
-      return sortAsc ? va.localeCompare(vb, undefined, { numeric: true }) : vb.localeCompare(va, undefined, { numeric: true });
-    });
 
   const openAddModal = () => {
     setForm(EMPTY_FORM);
@@ -181,13 +211,12 @@ export default function VehiclesPage() {
 
     try {
       if (modalMode === 'add') {
-        const res = await vehicleService.create(payload);
-        setVehicles(prev => [...prev, res.data]);
+        await vehicleService.create(payload);
       } else {
-        const res = await vehicleService.update(selectedId, payload);
-        setVehicles(prev => prev.map(v => v.id === selectedId ? res.data : v));
+        await vehicleService.update(selectedId, payload);
       }
       setModalOpen(false);
+      await Promise.all([fetchVehicles(), fetchStatusCounts()]);
     } catch (err) {
       console.error('Save vehicle failed:', err);
       if (err.errors && err.errors.length > 0) {
@@ -208,7 +237,7 @@ export default function VehiclesPage() {
     if (window.confirm(`Remove ${vehicle.registrationNumber} from fleet?`)) {
       try {
         await vehicleService.delete(vehicle.id, currentOrg.id);
-        setVehicles(prev => prev.filter(v => v.id !== vehicle.id));
+        await Promise.all([fetchVehicles(), fetchStatusCounts()]);
       } catch (err) {
         console.error('Delete vehicle failed:', err);
         alert(err.message || 'Failed to delete vehicle.');
@@ -216,9 +245,7 @@ export default function VehiclesPage() {
     }
   };
 
-  const counts = Object.fromEntries(
-    ['AVAILABLE','ON_TRIP','IN_SHOP','RETIRED'].map(s => [s, vehicles.filter(v => v.status === s).length])
-  );
+  const counts = statusCounts;
 
   return (
     <>
@@ -288,7 +315,7 @@ export default function VehiclesPage() {
             <div>
               <h2 className="text-base font-bold text-foreground leading-none">Fleet Vehicles</h2>
               <p className="text-[11px] text-muted-foreground mt-1">
-                {vehicles.length} vehicles registered · {counts['AVAILABLE'] || 0} available
+                {fleetTotal} vehicles registered · {counts['AVAILABLE'] || 0} available
               </p>
             </div>
             <div className="flex gap-2">
@@ -327,7 +354,7 @@ export default function VehiclesPage() {
         </div>
 
         {/* ── Controls bar ── */}
-        <div className="flex items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10 flex-wrap">
+        <div className="flex flex-row items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10">
           <div className="relative shrink-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <input
@@ -336,21 +363,21 @@ export default function VehiclesPage() {
               className="pl-8 pr-3 py-1.5 w-52 rounded-md border border-border bg-background text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
             />
           </div>
-          <Select value={filterType} onValueChange={setFilterType}>
+          <Select value={filterType} onValueChange={setFilterType} className="shrink-0">
             <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
             <SelectContent>
               {['All Types', ...VEHICLE_TYPES].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <Select value={filterStatus} onValueChange={setFilterStatus} className="shrink-0">
             <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="All Statuses">All Statuses</SelectItem>
               {Object.entries(STATUS_META).map(([val, m]) => <SelectItem key={val} value={val}>{m.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <span className="text-[11px] text-muted-foreground ml-auto tabular-nums">
-            {filtered.length} of {vehicles.length}
+          <span className="text-[11px] text-muted-foreground ml-auto tabular-nums shrink-0">
+            {totalMatched} of {fleetTotal}
           </span>
         </div>
 
@@ -373,7 +400,7 @@ export default function VehiclesPage() {
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Vehicle Registry</h3>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">{filtered.length} vehicles listed</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{totalMatched} vehicles listed</p>
                 </div>
               </div>
 
@@ -399,13 +426,21 @@ export default function VehiclesPage() {
                 </TableHeader>
 
                 <TableBody>
-                  {filtered.length === 0 ? (
+                  {loading ? (
                     <TableRow>
                       <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">
-                        No vehicles registered.
+                        Loading vehicles…
                       </TableCell>
                     </TableRow>
-                  ) : filtered.map(v => {
+                  ) : vehicles.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">
+                        {debouncedSearch || filterType !== 'All Types' || filterStatus !== 'All Statuses'
+                          ? 'No vehicles match these filters.'
+                          : 'No vehicles registered.'}
+                      </TableCell>
+                    </TableRow>
+                  ) : vehicles.map(v => {
                     const sm = STATUS_META[v.status] || STATUS_META['AVAILABLE'];
                     const StatusIcon = sm.icon;
                     return (

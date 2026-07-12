@@ -30,23 +30,41 @@ export default function MaintenancePage() {
   const [logs, setLogs] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('All');
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
+  const [statusCounts, setStatusCounts] = useState({ OPEN: 0, CLOSED: 0 });
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
-  const loadData = async () => {
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchCounts = async () => {
+    if (!currentOrg) return;
+    try {
+      const res = await maintenanceLogService.list(currentOrg.id, { size: 100 });
+      const all = res.data || [];
+      setStatusCounts({
+        OPEN: all.filter((l) => l.status === 'OPEN').length,
+        CLOSED: all.filter((l) => l.status === 'CLOSED').length,
+      });
+    } catch (_) { /* ignore */ }
+  };
+
+  const fetchLogs = async () => {
     if (!currentOrg) return;
     try {
       setLoading(true);
       setApiError(null);
-      const [vRes, mRes] = await Promise.all([
-        vehicleService.list(currentOrg.id),
-        maintenanceLogService.list(currentOrg.id),
-      ]);
-      setVehicles(vRes.data || []);
+      const params = { size: 100 };
+      if (filterStatus !== 'All') params.status = filterStatus;
+      if (debouncedSearch) params.search = debouncedSearch;
+      const mRes = await maintenanceLogService.list(currentOrg.id, params);
       setLogs(mRes.data || []);
     } catch (err) {
       console.error('Failed to load maintenance:', err);
@@ -56,15 +74,39 @@ export default function MaintenancePage() {
     }
   };
 
+  const loadData = async () => {
+    if (!currentOrg) return;
+    try {
+      setLoading(true);
+      setApiError(null);
+      const vRes = await vehicleService.list(currentOrg.id, { size: 100 });
+      setVehicles(vRes.data || []);
+      await Promise.all([fetchLogs(), fetchCounts()]);
+    } catch (err) {
+      console.error('Failed to load maintenance:', err);
+      setApiError(err.message || 'Failed to load maintenance logs.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    loadData();
+    if (!currentOrg) return;
+    vehicleService.list(currentOrg.id, { size: 100 })
+      .then((vRes) => setVehicles(vRes.data || []))
+      .catch(() => {});
+    fetchCounts();
   }, [currentOrg]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [currentOrg, filterStatus, debouncedSearch]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!currentOrg || !form.vehicleId || !form.startDate) return;
     try {
-      const res = await maintenanceLogService.create({
+      await maintenanceLogService.create({
         organizationId: currentOrg.id,
         createdByUserId: currentUser?.id || null,
         vehicleId: form.vehicleId,
@@ -74,10 +116,10 @@ export default function MaintenancePage() {
         status: form.status,
         startDate: form.startDate,
       });
-      setLogs((prev) => [res.data, ...prev]);
       setForm(EMPTY_FORM);
       setSubmitted(true);
       setTimeout(() => setSubmitted(false), 2500);
+      await Promise.all([fetchLogs(), fetchCounts()]);
     } catch (err) {
       setApiError(err.message || 'Failed to create maintenance log.');
     }
@@ -86,12 +128,12 @@ export default function MaintenancePage() {
   const toggleStatus = async (log) => {
     if (!currentOrg || log.status === 'CLOSED') return;
     try {
-      const res = await maintenanceLogService.update(log.id, {
+      await maintenanceLogService.update(log.id, {
         ...log,
         status: 'CLOSED',
         endDate: new Date().toISOString().slice(0, 10),
       });
-      setLogs((prev) => prev.map((l) => (l.id === log.id ? res.data : l)));
+      await Promise.all([fetchLogs(), fetchCounts()]);
     } catch (err) {
       setApiError(err.message || 'Failed to update status.');
     }
@@ -101,23 +143,13 @@ export default function MaintenancePage() {
     if (!currentOrg || !window.confirm('Delete this maintenance record?')) return;
     try {
       await maintenanceLogService.delete(id, currentOrg.id);
-      setLogs((prev) => prev.filter((l) => l.id !== id));
+      await Promise.all([fetchLogs(), fetchCounts()]);
     } catch (err) {
       setApiError(err.message || 'Delete failed.');
     }
   };
 
-  const filtered = logs.filter((l) =>
-    (filterStatus === 'All' || l.status === filterStatus) &&
-    [l.vehicleRegistrationNumber, l.vehicleName, l.maintenanceType, l.id].some((s) =>
-      (s || '').toLowerCase().includes(search.toLowerCase())
-    )
-  );
-
-  const counts = {
-    OPEN: logs.filter((l) => l.status === 'OPEN').length,
-    CLOSED: logs.filter((l) => l.status === 'CLOSED').length,
-  };
+  const counts = statusCounts;
 
   return (
     <div className="flex-1 flex flex-col min-w-0">
@@ -259,12 +291,12 @@ export default function MaintenancePage() {
                     <TableRow>
                       <TableCell colSpan={7} className="py-16 text-center text-sm text-muted-foreground">Loading...</TableCell>
                     </TableRow>
-                  ) : filtered.length === 0 ? (
+                  ) : logs.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={7} className="py-16 text-center text-sm text-muted-foreground">No maintenance records found.</TableCell>
                     </TableRow>
                   ) : (
-                    filtered.map((log) => {
+                    logs.map((log) => {
                       const sm = STATUS_META[log.status] || STATUS_META.OPEN;
                       const StatusIcon = sm.icon;
                       return (

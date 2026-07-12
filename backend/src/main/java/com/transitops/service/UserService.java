@@ -101,29 +101,72 @@ public class UserService {
     }
 
     public UserDto addToOrganization(String userId, String organizationId) {
+        return addToOrganization(userId, organizationId, null);
+    }
+
+    public UserDto addToOrganization(String userId, String organizationId, String role) {
         User user = findEntity(userId);
-        addMembershipIfMissing(user, organizationId);
+        addMembershipIfMissing(user, organizationId, role);
+        return userMapper.toDto(findEntity(userId));
+    }
+
+    public UserDto updateOrganizationRole(String userId, String organizationId, String role) {
+        UserOrganization membership = userOrganizationDao
+                .findByUser_IdAndOrganization_Id(userId, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Membership not found for user " + userId + " in org " + organizationId));
+        membership.setRole(normalizeRole(role));
+        userOrganizationDao.save(membership);
         return userMapper.toDto(findEntity(userId));
     }
 
     private void addMembershipIfMissing(User user, String organizationId) {
-        boolean exists = userOrganizationDao
-                .findByUser_IdAndOrganization_Id(user.getId(), organizationId)
-                .isPresent();
-        if (!exists) {
-            addMembership(user, organizationId);
+        addMembershipIfMissing(user, organizationId, null);
+    }
+
+    private void addMembershipIfMissing(User user, String organizationId, String role) {
+        var existing = userOrganizationDao
+                .findByUser_IdAndOrganization_Id(user.getId(), organizationId);
+        if (existing.isPresent()) {
+            if (role != null && !role.isBlank()) {
+                UserOrganization membership = existing.get();
+                membership.setRole(normalizeRole(role));
+                userOrganizationDao.save(membership);
+            }
+            return;
         }
+        addMembership(user, organizationId, role);
     }
 
     private void addMembership(User user, String organizationId) {
+        addMembership(user, organizationId, null);
+    }
+
+    private void addMembership(User user, String organizationId, String role) {
         Organization organization = organizationService.findEntity(organizationId);
         UserOrganization membership = new UserOrganization();
         membership.setUser(user);
         membership.setOrganization(organization);
         membership.setEnabled(true);
-        // First membership gets admin so the creator can manage the org.
-        membership.setRole("admin");
+        // First membership (org creator) defaults to admin; invites use provided role.
+        String resolved = (role != null && !role.isBlank())
+                ? normalizeRole(role)
+                : "admin";
+        membership.setRole(resolved);
         userOrganizationDao.save(membership);
+    }
+
+    private static String normalizeRole(String role) {
+        if (role == null || role.isBlank()) {
+            return "dispatcher";
+        }
+        String key = role.trim().toLowerCase().replace(' ', '_');
+        return switch (key) {
+            case "admin", "fleet_manager", "dispatcher", "safety_officer", "financial_analyst" -> key;
+            case "viewer" -> "dispatcher";
+            case "editor" -> "fleet_manager";
+            default -> key;
+        };
     }
 
     public AuthResponse register(AuthRegisterRequest request) {
@@ -151,9 +194,13 @@ public class UserService {
         Map<String, Map<String, String>> orgPermissions = new LinkedHashMap<>();
         for (UserOrganization membership : user.getMemberships()) {
             Map<String, String> features = new LinkedHashMap<>();
-            String role = membership.getRole() != null ? membership.getRole() : "viewer";
-            for (String feature : permissionConfig.getFeatureNames()) {
-                features.put(feature, role);
+            String role = membership.getRole() != null ? membership.getRole() : "dispatcher";
+            if ("admin".equalsIgnoreCase(role)) {
+                features.put("*", "*");
+            } else {
+                for (String feature : permissionConfig.getFeatureNames()) {
+                    features.put(feature, role);
+                }
             }
             orgPermissions.put(membership.getOrganization().getId(), features);
         }

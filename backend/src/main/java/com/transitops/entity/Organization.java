@@ -26,4 +26,10 @@ public class Organization extends BaseEntity {
 
     @Column(name = "mobile_number", length = 20)
     private String mobileNumber;
+
+    @Column(length = 8)
+    private String currency = "INR";
+
+    @Column(name = "distance_unit", length = 8)
+    private String distanceUnit = "km";
 }

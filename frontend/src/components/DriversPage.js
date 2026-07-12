@@ -63,22 +63,54 @@ export default function DriversPage() {
   const [fieldErrors, setFieldErrors] = useState({});
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('All Statuses');
   const [sortKey, setSortKey] = useState('name');
   const [sortAsc, setSortAsc] = useState(true);
+  const [totalMatched, setTotalMatched] = useState(0);
+  const [driverTotal, setDriverTotal] = useState(0);
+  const [statusCounts, setStatusCounts] = useState({
+    AVAILABLE: 0, ON_TRIP: 0, OFF_DUTY: 0, SUSPENDED: 0,
+  });
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState('add');
   const [form, setForm] = useState(EMPTY_FORM);
   const [selectedId, setSelectedId] = useState(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchStatusCounts = async () => {
+    if (!currentOrg) return;
+    try {
+      const res = await driverService.list(currentOrg.id, { size: 100 });
+      const all = res.data || [];
+      setDriverTotal(res.paging?.totalElements ?? all.length);
+      setStatusCounts(
+        Object.fromEntries(
+          Object.keys(STATUS_META).map((s) => [s, all.filter((d) => d.status === s).length])
+        )
+      );
+    } catch (_) { /* ignore */ }
+  };
+
   const fetchDrivers = async () => {
     if (!currentOrg) return;
     try {
       setLoading(true);
       setApiError(null);
-      const res = await driverService.list(currentOrg.id);
+      const params = {
+        size: 100,
+        sort: `${sortKey},${sortAsc ? 'asc' : 'desc'}`,
+      };
+      if (filterStatus !== 'All Statuses') params.status = filterStatus;
+      if (debouncedSearch) params.search = debouncedSearch;
+      const res = await driverService.list(currentOrg.id, params);
       setDrivers(res.data || []);
+      setTotalMatched(res.paging?.totalElements ?? (res.data || []).length);
     } catch (err) {
       console.error('Fetch drivers failed:', err);
       setApiError(err.message || 'Failed to fetch drivers.');
@@ -88,8 +120,12 @@ export default function DriversPage() {
   };
 
   useEffect(() => {
-    fetchDrivers();
+    fetchStatusCounts();
   }, [currentOrg]);
+
+  useEffect(() => {
+    fetchDrivers();
+  }, [currentOrg, filterStatus, debouncedSearch, sortKey, sortAsc]);
 
   const toggleSort = (key) => {
     if (sortKey === key) setSortAsc((a) => !a);
@@ -98,20 +134,6 @@ export default function DriversPage() {
       setSortAsc(true);
     }
   };
-
-  const filtered = drivers
-    .filter((d) =>
-      (filterStatus === 'All Statuses' || d.status === filterStatus) &&
-      [d.name, d.licenseNumber, d.contactNumber].some((s) =>
-        (s || '').toLowerCase().includes(search.toLowerCase())
-      )
-    )
-    .sort((a, b) => {
-      const [va, vb] = [String(a[sortKey] ?? ''), String(b[sortKey] ?? '')];
-      return sortAsc
-        ? va.localeCompare(vb, undefined, { numeric: true })
-        : vb.localeCompare(va, undefined, { numeric: true });
-    });
 
   const openAddModal = () => {
     setForm(EMPTY_FORM);
@@ -168,13 +190,12 @@ export default function DriversPage() {
 
     try {
       if (modalMode === 'add') {
-        const res = await driverService.create(payload);
-        setDrivers((prev) => [...prev, res.data]);
+        await driverService.create(payload);
       } else {
-        const res = await driverService.update(selectedId, payload);
-        setDrivers((prev) => prev.map((d) => (d.id === selectedId ? res.data : d)));
+        await driverService.update(selectedId, payload);
       }
       setModalOpen(false);
+      await Promise.all([fetchDrivers(), fetchStatusCounts()]);
     } catch (err) {
       console.error('Save driver failed:', err);
       if (err.errors?.length) {
@@ -192,15 +213,13 @@ export default function DriversPage() {
     if (!currentOrg || !window.confirm('Remove this driver?')) return;
     try {
       await driverService.delete(id, currentOrg.id);
-      setDrivers((prev) => prev.filter((d) => d.id !== id));
+      await Promise.all([fetchDrivers(), fetchStatusCounts()]);
     } catch (err) {
       setApiError(err.message || 'Delete failed.');
     }
   };
 
-  const counts = Object.fromEntries(
-    Object.keys(STATUS_META).map((s) => [s, drivers.filter((d) => d.status === s).length])
-  );
+  const counts = statusCounts;
 
   const isExpiringSoon = (dateStr) => {
     if (!dateStr) return false;
@@ -260,7 +279,7 @@ export default function DriversPage() {
             <div>
               <h2 className="text-base font-bold text-foreground leading-none">Drivers</h2>
               <p className="text-[11px] text-muted-foreground mt-1">
-                {drivers.length} registered · {counts.ON_TRIP || 0} on trip · {counts.AVAILABLE || 0} available
+                {driverTotal} registered · {counts.ON_TRIP || 0} on trip · {counts.AVAILABLE || 0} available
               </p>
             </div>
             <div className="flex gap-2">
@@ -301,7 +320,7 @@ export default function DriversPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10 flex-wrap">
+        <div className="flex flex-row items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10">
           <div className="relative shrink-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <input
@@ -311,7 +330,7 @@ export default function DriversPage() {
               className="pl-8 pr-3 py-1.5 w-56 rounded-md border border-border bg-background text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
           </div>
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <Select value={filterStatus} onValueChange={setFilterStatus} className="shrink-0">
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="All Statuses">All Statuses</SelectItem>
@@ -320,8 +339,8 @@ export default function DriversPage() {
               ))}
             </SelectContent>
           </Select>
-          <span className="text-[11px] text-muted-foreground ml-auto tabular-nums">
-            {filtered.length} of {drivers.length}
+          <span className="text-[11px] text-muted-foreground ml-auto tabular-nums shrink-0">
+            {totalMatched} of {driverTotal}
           </span>
         </div>
 
@@ -347,14 +366,18 @@ export default function DriversPage() {
                     <TableRow>
                       <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">Loading drivers...</TableCell>
                     </TableRow>
-                  ) : filtered.length === 0 ? (
+                  ) : drivers.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">
-                        {currentOrg ? 'No drivers found. Add one to get started.' : 'Select an organization first.'}
+                        {currentOrg
+                          ? (debouncedSearch || filterStatus !== 'All Statuses'
+                            ? 'No drivers match these filters.'
+                            : 'No drivers found. Add one to get started.')
+                          : 'Select an organization first.'}
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filtered.map((d) => {
+                    drivers.map((d) => {
                       const sm = STATUS_META[d.status] || STATUS_META.AVAILABLE;
                       const StatusIcon = sm.icon;
                       const expiring = isExpiringSoon(d.licenseExpiryDate);

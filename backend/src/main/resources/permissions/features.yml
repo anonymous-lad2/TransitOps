@@ -1,9 +1,9 @@
 features:
   orgs:
     levels:
-      viewer: [orgs.get, orgs.list]
-      editor: [orgs.get, orgs.list, orgs.update]
-      admin:  [orgs.get, orgs.list, orgs.create, orgs.update, orgs.delete]
+      viewer: [orgs.get, orgs.list, orgs.settings.get]
+      editor: [orgs.get, orgs.list, orgs.update, orgs.settings.get, orgs.settings.update]
+      admin:  [orgs.get, orgs.list, orgs.create, orgs.update, orgs.delete, orgs.settings.get, orgs.settings.update]
   members:
     levels:
       viewer: [members.list]

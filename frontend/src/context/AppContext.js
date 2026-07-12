@@ -1,5 +1,6 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import React, { createContext, useState, useEffect, useContext, useMemo } from 'react';
 import { organizationService } from '../services/organizationService';
+import { normalizeRole } from '../lib/rbac';
 
 const TOKEN_KEY = 'transitops_token';
 const USER_KEY = 'transitops_user';
@@ -38,7 +39,6 @@ export function AppProvider({ children }) {
       if (found) {
         setCurrentOrg(found);
       } else if (orgs.length > 0) {
-        // Prefer an org the user belongs to when memberships are present
         let preferred = orgs[0];
         try {
           const user = savedUser ? JSON.parse(savedUser) : null;
@@ -73,6 +73,12 @@ export function AppProvider({ children }) {
     } else {
       localStorage.removeItem(ORG_KEY);
     }
+  };
+
+  const updateOrg = (org) => {
+    if (!org?.id) return;
+    setOrganizations((prev) => prev.map((o) => (o.id === org.id ? { ...o, ...org } : o)));
+    setCurrentOrg((prev) => (prev?.id === org.id ? { ...prev, ...org } : prev));
   };
 
   const handleCreateOrg = async (name, country = 'IN', timezone = 'Asia/Kolkata') => {
@@ -110,9 +116,14 @@ export function AppProvider({ children }) {
     localStorage.removeItem(TOKEN_KEY);
   };
 
-  const userNeedsOrg = Boolean(
-    currentUser && (!currentUser.memberships || currentUser.memberships.length === 0) && !currentOrg
-  );
+  const currentRole = useMemo(() => {
+    if (!currentUser || !currentOrg) return 'dispatcher';
+    const membership = (currentUser.memberships || []).find(
+      (m) => m.organizationId === currentOrg.id
+    );
+    // Org creators are stored as admin; unknown membership stays least-privileged
+    return normalizeRole(membership?.role || 'dispatcher');
+  }, [currentUser, currentOrg]);
 
   return (
     <AppContext.Provider
@@ -120,15 +131,17 @@ export function AppProvider({ children }) {
         organizations,
         currentOrg,
         currentUser,
+        currentRole,
         token,
         loading,
         error,
-        userNeedsOrg,
         selectOrg,
+        updateOrg,
         createOrg: handleCreateOrg,
         login: handleLogin,
         logout: handleLogout,
         reload: loadConfig,
+        setCurrentUser,
       }}
     >
       {children}

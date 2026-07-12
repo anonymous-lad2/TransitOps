@@ -68,7 +68,21 @@ public class UserController {
         if (organizationId == null || organizationId.isBlank()) {
             throw new IllegalArgumentException("organizationId is required");
         }
-        return ApiResponses.ok(userService.addToOrganization(id, organizationId));
+        String role = body.get("role");
+        return ApiResponses.ok(userService.addToOrganization(id, organizationId, role));
+    }
+
+    @PutMapping("/{id}/organizations/{organizationId}/role")
+    public ResponseEntity<ApiResponse<UserDto>> updateOrganizationRole(
+            @PathVariable String id,
+            @PathVariable String organizationId,
+            @RequestBody Map<String, String> body
+    ) {
+        String role = body.get("role");
+        if (role == null || role.isBlank()) {
+            throw new IllegalArgumentException("role is required");
+        }
+        return ApiResponses.ok(userService.updateOrganizationRole(id, organizationId, role));
     }
 
     @DeleteMapping("/{id}")

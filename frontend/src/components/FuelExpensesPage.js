@@ -147,7 +147,7 @@ export default function FuelExpensesPage() {
           </DialogHeader>
           <form onSubmit={handleLogFuel} className="space-y-4">
             <Field label="Vehicle *">
-              <Select value={fuelForm.vehicleId} onValueChange={(val) => setFuelForm((f) => ({ ...f, vehicleId: val }))}>
+              <Select value={fuelForm.vehicleId} onValueChange={(val) => setFuelForm((f) => ({ ...f, vehicleId: val }))} className="w-full">
                 <SelectTrigger className="w-full bg-muted/30"><SelectValue placeholder="Select vehicle..." /></SelectTrigger>
                 <SelectContent>
                   {vehicles.map((v) => (
@@ -183,7 +183,7 @@ export default function FuelExpensesPage() {
           </DialogHeader>
           <form onSubmit={handleAddExpense} className="space-y-4">
             <Field label="Vehicle">
-              <Select value={expForm.vehicleId} onValueChange={(val) => setExpForm((f) => ({ ...f, vehicleId: val }))}>
+              <Select value={expForm.vehicleId} onValueChange={(val) => setExpForm((f) => ({ ...f, vehicleId: val }))} className="w-full">
                 <SelectTrigger className="w-full bg-muted/30"><SelectValue placeholder="Optional vehicle..." /></SelectTrigger>
                 <SelectContent>
                   {vehicles.map((v) => (
@@ -193,7 +193,7 @@ export default function FuelExpensesPage() {
               </Select>
             </Field>
             <Field label="Type *">
-              <Select value={expForm.expenseType} onValueChange={(val) => setExpForm((f) => ({ ...f, expenseType: val }))}>
+              <Select value={expForm.expenseType} onValueChange={(val) => setExpForm((f) => ({ ...f, expenseType: val }))} className="w-full">
                 <SelectTrigger className="w-full bg-muted/30"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {EXPENSE_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}

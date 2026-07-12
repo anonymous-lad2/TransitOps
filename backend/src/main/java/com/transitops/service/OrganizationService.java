@@ -6,6 +6,7 @@ import com.transitops.dao.UserOrganizationDao;
 import com.transitops.dao.customQuery.OrganizationJpaQueries;
 import com.transitops.dto.OrganizationDto;
 import com.transitops.dto.OrganizationListFilterDto;
+import com.transitops.dto.OrganizationSettingsDto;
 import com.transitops.entity.Organization;
 import com.transitops.entity.User;
 import com.transitops.entity.UserOrganization;
@@ -63,6 +64,17 @@ public class OrganizationService {
         Organization entity = findEntity(id);
         organizationMapper.apply(dto, entity);
         return organizationMapper.toDto(organizationDao.save(entity));
+    }
+
+    @Transactional(readOnly = true)
+    public OrganizationSettingsDto getSettings(String id) {
+        return organizationMapper.toSettingsDto(findEntity(id));
+    }
+
+    public OrganizationSettingsDto updateSettings(String id, OrganizationSettingsDto dto) {
+        Organization entity = findEntity(id);
+        organizationMapper.applySettings(dto, entity);
+        return organizationMapper.toSettingsDto(organizationDao.save(entity));
     }
 
     public void delete(String id) {

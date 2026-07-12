@@ -36,18 +36,26 @@ export default function TripsPage() {
   const [distance, setDistance] = useState('');
   const [activeStep, setActiveStep] = useState('DRAFT');
 
-  const loadData = async () => {
+  const loadVehicles = async () => {
+    if (!currentOrg) return;
+    try {
+      const [vRes, dRes] = await Promise.all([
+        vehicleService.list(currentOrg.id, { status: 'AVAILABLE', size: 100 }),
+        driverService.list(currentOrg.id, { status: 'AVAILABLE', size: 100 }),
+      ]);
+      setApiVehicles(vRes.data || []);
+      setApiDrivers(dRes.data || []);
+    } catch (err) {
+      console.error('Failed to load dispatch options:', err);
+    }
+  };
+
+  const loadTrips = async (status = activeStep) => {
     if (!currentOrg) return;
     try {
       setLoading(true);
       setApiError(null);
-      const [vRes, dRes, tRes] = await Promise.all([
-        vehicleService.list(currentOrg.id),
-        driverService.list(currentOrg.id),
-        tripService.list(currentOrg.id),
-      ]);
-      setApiVehicles(vRes.data || []);
-      setApiDrivers(dRes.data || []);
+      const tRes = await tripService.list(currentOrg.id, { status, size: 100 });
       setTrips(tRes.data || []);
     } catch (err) {
       console.error('Failed to load trips data:', err);
@@ -57,12 +65,20 @@ export default function TripsPage() {
     }
   };
 
+  const loadData = async () => {
+    await Promise.all([loadVehicles(), loadTrips()]);
+  };
+
   useEffect(() => {
-    loadData();
+    loadVehicles();
   }, [currentOrg]);
 
-  const availableVehicles = apiVehicles.filter((v) => v.status === 'AVAILABLE');
-  const availableDrivers = apiDrivers.filter((d) => d.status === 'AVAILABLE');
+  useEffect(() => {
+    loadTrips();
+  }, [currentOrg, activeStep]);
+
+  const availableVehicles = apiVehicles;
+  const availableDrivers = apiDrivers;
 
   const selectedVehicleObj = apiVehicles.find((v) => v.id === selectedVehicleId);
   const maxCap = selectedVehicleObj ? selectedVehicleObj.maxLoadCapacity : null;
@@ -88,16 +104,13 @@ export default function TripsPage() {
 
     try {
       setApiError(null);
-      const res = await tripService.create(payload);
-      setTrips((prev) => [res.data, ...prev]);
+      await tripService.create(payload);
       if (selectedVehicleObj) {
         await vehicleService.update(selectedVehicleId, { ...selectedVehicleObj, status: 'ON_TRIP' });
-        setApiVehicles((prev) => prev.map((v) => (v.id === selectedVehicleId ? { ...v, status: 'ON_TRIP' } : v)));
       }
       const driver = apiDrivers.find((d) => d.id === selectedDriverId);
       if (driver) {
         await driverService.update(selectedDriverId, { ...driver, status: 'ON_TRIP' });
-        setApiDrivers((prev) => prev.map((d) => (d.id === selectedDriverId ? { ...d, status: 'ON_TRIP' } : d)));
       }
       setSource('');
       setDestination('');
@@ -105,7 +118,8 @@ export default function TripsPage() {
       setSelectedDriverId('');
       setCargoWeight('');
       setDistance('');
-      setActiveStep('DRAFT');
+      setActiveStep('DISPATCHED');
+      await loadVehicles();
     } catch (err) {
       console.error('Create trip failed:', err);
       setApiError(err.message || 'Failed to create trip.');
@@ -115,28 +129,26 @@ export default function TripsPage() {
   const handleStatusChange = async (trip, newStatus) => {
     if (!currentOrg) return;
     try {
-      const res = await tripService.update(trip.id, {
+      await tripService.update(trip.id, {
         ...trip,
         status: newStatus,
       });
-      setTrips((prev) => prev.map((t) => (t.id === trip.id ? res.data : t)));
 
       if (newStatus === 'COMPLETED' || newStatus === 'CANCELLED') {
-        if (trip.vehicleId) {
-          const vehicle = apiVehicles.find((v) => v.id === trip.vehicleId);
-          if (vehicle) {
-            await vehicleService.update(trip.vehicleId, { ...vehicle, status: 'AVAILABLE' });
-            setApiVehicles((prev) => prev.map((v) => (v.id === trip.vehicleId ? { ...v, status: 'AVAILABLE' } : v)));
-          }
+        // Reload available pools; vehicle/driver may be freed on backend or still need local status update
+        const vehicle = apiVehicles.find((v) => v.id === trip.vehicleId)
+          || (await vehicleService.getById(trip.vehicleId, currentOrg.id).then((r) => r.data).catch(() => null));
+        if (vehicle) {
+          await vehicleService.update(trip.vehicleId, { ...vehicle, status: 'AVAILABLE' });
         }
-        if (trip.driverId) {
-          const driver = apiDrivers.find((d) => d.id === trip.driverId);
-          if (driver) {
-            await driverService.update(trip.driverId, { ...driver, status: 'AVAILABLE' });
-            setApiDrivers((prev) => prev.map((d) => (d.id === trip.driverId ? { ...d, status: 'AVAILABLE' } : d)));
-          }
+        const driver = apiDrivers.find((d) => d.id === trip.driverId)
+          || (await driverService.getById(trip.driverId, currentOrg.id).then((r) => r.data).catch(() => null));
+        if (driver) {
+          await driverService.update(trip.driverId, { ...driver, status: 'AVAILABLE' });
         }
       }
+      setActiveStep(newStatus);
+      await Promise.all([loadTrips(newStatus), loadVehicles()]);
     } catch (err) {
       setApiError(err.message || 'Failed to update trip status.');
     }
@@ -208,7 +220,7 @@ export default function TripsPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Vehicle (Available)</label>
-                  <Select value={selectedVehicleId} onValueChange={setSelectedVehicleId}>
+                  <Select value={selectedVehicleId} onValueChange={setSelectedVehicleId} className="w-full">
                     <SelectTrigger className="w-full bg-muted/30"><SelectValue placeholder="Select vehicle..." /></SelectTrigger>
                     <SelectContent>
                       {availableVehicles.length === 0 ? (
@@ -225,7 +237,7 @@ export default function TripsPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Driver (Available)</label>
-                  <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
+                  <Select value={selectedDriverId} onValueChange={setSelectedDriverId} className="w-full">
                     <SelectTrigger className="w-full bg-muted/30"><SelectValue placeholder="Select driver..." /></SelectTrigger>
                     <SelectContent>
                       {availableDrivers.length === 0 ? (
@@ -289,7 +301,7 @@ export default function TripsPage() {
           <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col h-full min-h-[400px]">
             <div className="px-5 py-4 border-b border-border shrink-0">
               <h3 className="text-sm font-semibold text-foreground">Live Board</h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">{trips.length} trips from API</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{trips.length} {STATUS_LABEL[activeStep]?.toLowerCase() || ''} trips</p>
             </div>
             <div className="flex-1 p-5 space-y-3.5 overflow-y-auto">
               {loading ? (

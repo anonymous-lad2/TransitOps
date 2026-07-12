@@ -41,6 +41,11 @@ endpoints:
   users.add-to-org:
     method: POST
     path: /users/{id}/organizations
+    checkOrgId: false
+  users.update-org-role:
+    method: PUT
+    path: /users/{id}/organizations/{organizationId}/role
+    checkOrgId: false
 
   orgs.list:
     method: GET
@@ -56,6 +61,12 @@ endpoints:
   orgs.update:
     method: PUT
     path: /organizations/{id}
+  orgs.settings.get:
+    method: GET
+    path: /organizations/{id}/settings
+  orgs.settings.update:
+    method: PUT
+    path: /organizations/{id}/settings
   orgs.delete:
     method: DELETE
     path: /organizations/{id}

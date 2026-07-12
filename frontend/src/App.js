@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Routes, Route, NavLink, useNavigate, Navigate } from 'react-router-dom';
 import {
   LayoutDashboard, Truck, Users, MapPin, Wrench, Fuel, BarChart3, Settings,
-  Search, LogOut, Sun, Moon, Bell, ChevronRight, CircleDot,
-  CheckCircle2, Clock, Activity, Gauge
+  Search, LogOut, Sun, Moon, ChevronRight, CircleDot,
+  CheckCircle2, Clock, Activity, Gauge, UserCog
 } from 'lucide-react';
 import LoginPage from './components/LoginPage';
 import SignUpPage from './components/SignUpPage';
@@ -13,6 +13,8 @@ import MaintenancePage from './components/MaintenancePage';
 import TripsPage from './components/TripsPage';
 import FuelExpensesPage from './components/FuelExpensesPage';
 import AnalyticsPage from './components/AnalyticsPage';
+import UsersPage from './components/UsersPage';
+import SettingsPage from './components/SettingsPage';
 import { Button } from './components/ui/button';
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem
@@ -26,6 +28,7 @@ import { authService } from './services/authService';
 import { vehicleService } from './services/vehicleService';
 import { driverService } from './services/driverService';
 import { tripService } from './services/tripService';
+import { canAccessPath, defaultPathForRole, roleLabel } from './lib/rbac';
 
 const sidebarItems = [
   { name: 'Dashboard',       path: '/',            icon: LayoutDashboard },
@@ -35,8 +38,17 @@ const sidebarItems = [
   { name: 'Maintenance',     path: '/maintenance', icon: Wrench          },
   { name: 'Fuel & Expenses', path: '/fuel',        icon: Fuel            },
   { name: 'Analytics',       path: '/analytics',   icon: BarChart3       },
+  { name: 'Users',           path: '/users',       icon: UserCog         },
   { name: 'Settings',        path: '/settings',    icon: Settings        },
 ];
+
+function RoleGate({ path, children }) {
+  const { currentRole } = useAppContext();
+  if (!canAccessPath(currentRole, path)) {
+    return <Navigate to={defaultPathForRole(currentRole)} replace />;
+  }
+  return children;
+}
 
 const statusStyles = {
   ON_TRIP:    { bg: 'bg-sky-500/10',     text: 'text-sky-600 dark:text-sky-400', label: 'On Trip' },
@@ -216,7 +228,8 @@ function ComingSoon({ title }) {
 // ─── Shell layout (sidebar + header) ─────────────────────────────────────────
 
 function Shell({ darkMode, setDarkMode, onLogout }) {
-  const { currentOrg, organizations, selectOrg, currentUser } = useAppContext();
+  const { currentOrg, organizations, selectOrg, currentUser, currentRole } = useAppContext();
+  const visibleNav = sidebarItems.filter((item) => canAccessPath(currentRole, item.path));
   const displayName = currentUser
     ? [currentUser.firstName, currentUser.lastName].filter((p) => p && p !== '-').join(' ') || currentUser.email
     : 'User';
@@ -241,8 +254,8 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
           </div>
           
           {organizations.length > 0 && currentOrg && (
-            <Select value={currentOrg.id} onValueChange={(id) => selectOrg(organizations.find(o => o.id === id))}>
-              <SelectTrigger className="h-7 text-[11px] bg-muted/40 border-sidebar-border">
+            <Select value={currentOrg.id} onValueChange={(id) => selectOrg(organizations.find(o => o.id === id))} className="w-full">
+              <SelectTrigger className="h-7 text-[11px] bg-muted/40 border-sidebar-border w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -255,7 +268,7 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-          {sidebarItems.map(({ name, path, icon: Icon }) => (
+          {visibleNav.map(({ name, path, icon: Icon }) => (
             <NavLink
               key={path}
               to={path}
@@ -279,7 +292,7 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
             <div className="h-7 w-7 rounded-full bg-sidebar-primary text-sidebar-primary-foreground text-[10px] font-bold grid place-items-center shrink-0">{initials}</div>
             <div className="min-w-0">
               <p className="text-xs font-semibold truncate">{displayName}</p>
-              <p className="text-[11px] text-sidebar-foreground/50 truncate">{currentUser?.email || 'Dispatcher'}</p>
+              <p className="text-[11px] text-sidebar-foreground/50 truncate">{roleLabel(currentRole)}</p>
             </div>
           </div>
           <Button variant="outline" size="sm" onClick={onLogout}
@@ -303,14 +316,13 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
               <input placeholder="Search..." className="pl-8 pr-3 py-1.5 w-44 rounded-md border border-border bg-muted/30 text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all" />
             </div>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-border relative shrink-0">
-              <Bell className="h-3.5 w-3.5" />
-              <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
-            </Button>
             <Button variant="outline" size="icon" className="h-8 w-8 border-border shrink-0" onClick={() => setDarkMode(d => !d)} id="theme-toggle-btn">
               {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-indigo-400" />}
             </Button>
             <div className="flex items-center gap-2 pl-2.5 border-l border-border">
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                {roleLabel(currentRole)}
+              </span>
               <div className="h-7 w-7 rounded-full bg-primary text-primary-foreground text-[10px] font-bold grid place-items-center shrink-0">{initials}</div>
               <div className="hidden sm:block">
                 <p className="text-xs font-semibold leading-none">{displayName}</p>
@@ -323,15 +335,16 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
         {/* Page content rendered here by router */}
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <Routes>
-            <Route path="/"            element={<Dashboard />} />
-            <Route path="/fleet"       element={<VehiclesPage />} />
-            <Route path="/drivers"     element={<DriversPage />} />
-            <Route path="/trips"       element={<TripsPage />} />
-            <Route path="/maintenance" element={<MaintenancePage />} />
-            <Route path="/fuel"        element={<FuelExpensesPage />} />
-            <Route path="/analytics"   element={<AnalyticsPage />} />
-            <Route path="/settings"    element={<ComingSoon title="Settings" />} />
-            <Route path="*"            element={<Navigate to="/" replace />} />
+            <Route path="/"            element={<RoleGate path="/"><Dashboard /></RoleGate>} />
+            <Route path="/fleet"       element={<RoleGate path="/fleet"><VehiclesPage /></RoleGate>} />
+            <Route path="/drivers"     element={<RoleGate path="/drivers"><DriversPage /></RoleGate>} />
+            <Route path="/trips"       element={<RoleGate path="/trips"><TripsPage /></RoleGate>} />
+            <Route path="/maintenance" element={<RoleGate path="/maintenance"><MaintenancePage /></RoleGate>} />
+            <Route path="/fuel"        element={<RoleGate path="/fuel"><FuelExpensesPage /></RoleGate>} />
+            <Route path="/analytics"   element={<RoleGate path="/analytics"><AnalyticsPage /></RoleGate>} />
+            <Route path="/users"       element={<RoleGate path="/users"><UsersPage /></RoleGate>} />
+            <Route path="/settings"    element={<RoleGate path="/settings"><SettingsPage /></RoleGate>} />
+            <Route path="*"            element={<Navigate to={defaultPathForRole(currentRole)} replace />} />
           </Routes>
         </div>
       </div>
@@ -344,7 +357,14 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
 export default function App() {
   const { currentUser, currentOrg, createOrg, login, logout, reload } = useAppContext();
   const [auth, setAuth] = useState('login'); // 'login' | 'signup' | 'dashboard' | 'org-setup'
-  const [darkMode, setDarkMode] = useState(true);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('transitops_theme');
+      if (saved === 'light') return false;
+      if (saved === 'dark') return true;
+    } catch (_) { /* ignore */ }
+    return true;
+  });
   const [pendingPassword, setPendingPassword] = useState('');
   const navigate = useNavigate();
 
@@ -367,6 +387,9 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('transitops_theme', darkMode ? 'dark' : 'light');
+    } catch (_) { /* ignore */ }
   }, [darkMode]);
 
   const handleLoginSubmit = async ({ email, password }) => {

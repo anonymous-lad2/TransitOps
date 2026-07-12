@@ -1,193 +1,187 @@
 import React, { useState, useEffect } from 'react';
 import {
-  MapPin, Truck, Users, Package, Navigation, AlertCircle, Play,
-  CheckCircle2, XCircle, FileText, ArrowRight, ShieldAlert, Check
+  MapPin, Truck, Users, Package, Navigation, Play,
+  CheckCircle2, XCircle, ArrowRight, ShieldAlert, Check, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
 import { vehicleService } from '../services/vehicleService';
+import { driverService } from '../services/driverService';
+import { tripService } from '../services/tripService';
 import { useAppContext } from '../context/AppContext';
 
-// ─── Predefined / Mock Data ───────────────────────────────────────────────────
+const STATUS_FLOW = ['DRAFT', 'DISPATCHED', 'COMPLETED', 'CANCELLED'];
 
-const MOCK_DRIVERS = [
-  { name: 'Alex Raven',    status: 'Available' },
-  { name: 'John Mathews',  status: 'On Duty' },
-  { name: 'Priya Sharma',  status: 'Available' },
-  { name: 'Sam Kumar',     status: 'Off Duty' },
-  { name: 'Riya Nair',     status: 'Available' },
-  { name: 'Neha Patel',    status: 'On Duty' },
-  { name: 'Rahul Das',     status: 'Available' },
-  { name: 'Fatima Khan',   status: 'Available' },
-];
-
-const INITIAL_TRIPS = [
-  { id: 'TR-001', source: 'Gandhinagar Depot', destination: 'Ahmedabad Hub', vehicle: 'VAN-05', driver: 'Alex Raven', cargoWeight: 450, distance: 45, status: 'Dispatched', eta: '45 min' },
-  { id: 'TR-002', source: 'Vatva Industrial Area', destination: 'Sanand Warehouse', vehicle: 'TRK-04', driver: 'Suresh Iyer', cargoWeight: 2800, distance: 35, status: 'Draft', eta: 'Awaiting driver' },
-  { id: 'TR-003', source: 'Mansa Depot', destination: 'Kalol Depot', vehicle: 'VAN-09', driver: 'Rahul Das', cargoWeight: 350, distance: 18, status: 'Cancelled', eta: 'Vehicle went to shop' },
-  { id: 'TR-004', source: 'Depot B', destination: 'Site 07', vehicle: 'TRK-12', driver: 'John Mathews', cargoWeight: 800, distance: 90, status: 'Completed', eta: '—' },
-];
-
-const STATUS_FLOW = ['Draft', 'Dispatched', 'Completed', 'Cancelled'];
-
-// ─── Trips Page ───────────────────────────────────────────────────────────────
+const STATUS_LABEL = {
+  DRAFT: 'Draft',
+  DISPATCHED: 'Dispatched',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
 
 export default function TripsPage() {
-  const { currentOrg } = useAppContext();
-  
-  // Real vehicles from API
+  const { currentOrg, currentUser } = useAppContext();
+
   const [apiVehicles, setApiVehicles] = useState([]);
-  const [loadingVehicles, setLoadingVehicles] = useState(false);
-  
-  // Local state for trips (persisted in localStorage)
-  const [trips, setTrips] = useState(() => {
-    const saved = localStorage.getItem('transitops_trips');
-    return saved ? JSON.parse(saved) : INITIAL_TRIPS;
-  });
+  const [apiDrivers, setApiDrivers] = useState([]);
+  const [trips, setTrips] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState(null);
 
-  const saveTrips = (newTrips) => {
-    setTrips(newTrips);
-    localStorage.setItem('transitops_trips', JSON.stringify(newTrips));
-  };
-
-  // Form State
   const [source, setSource] = useState('');
   const [destination, setDestination] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
-  const [selectedDriver, setSelectedDriver] = useState('');
+  const [selectedDriverId, setSelectedDriverId] = useState('');
   const [cargoWeight, setCargoWeight] = useState('');
   const [distance, setDistance] = useState('');
-  
-  // Lifecycle visual state
-  const [activeStep, setActiveStep] = useState('Draft');
+  const [activeStep, setActiveStep] = useState('DRAFT');
 
-  // Fetch real vehicles on mount / org change
+  const loadData = async () => {
+    if (!currentOrg) return;
+    try {
+      setLoading(true);
+      setApiError(null);
+      const [vRes, dRes, tRes] = await Promise.all([
+        vehicleService.list(currentOrg.id),
+        driverService.list(currentOrg.id),
+        tripService.list(currentOrg.id),
+      ]);
+      setApiVehicles(vRes.data || []);
+      setApiDrivers(dRes.data || []);
+      setTrips(tRes.data || []);
+    } catch (err) {
+      console.error('Failed to load trips data:', err);
+      setApiError(err.message || 'Failed to load trips.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const loadVehicles = async () => {
-      if (!currentOrg) return;
-      try {
-        setLoadingVehicles(true);
-        const res = await vehicleService.list(currentOrg.id);
-        setApiVehicles(res.data || []);
-      } catch (err) {
-        console.error('Failed to fetch vehicles for trips:', err);
-      } finally {
-        setLoadingVehicles(false);
-      }
-    };
-    loadVehicles();
+    loadData();
   }, [currentOrg]);
 
-  // Filter available vehicles only
-  const availableVehicles = apiVehicles.filter(v => v.status === 'AVAILABLE');
-  
-  // Filter available drivers
-  const availableDrivers = MOCK_DRIVERS.filter(d => d.status === 'Available');
+  const availableVehicles = apiVehicles.filter((v) => v.status === 'AVAILABLE');
+  const availableDrivers = apiDrivers.filter((d) => d.status === 'AVAILABLE');
 
-  // Find selected vehicle object
-  const selectedVehicleObj = apiVehicles.find(v => v.id === selectedVehicleId);
+  const selectedVehicleObj = apiVehicles.find((v) => v.id === selectedVehicleId);
   const maxCap = selectedVehicleObj ? selectedVehicleObj.maxLoadCapacity : null;
   const cargoNum = parseFloat(cargoWeight) || 0;
-
-  // Capacity Warning / Blocking logic
   const isBlocked = maxCap !== null && cargoNum > maxCap;
   const exceededBy = isBlocked ? (cargoNum - maxCap).toFixed(1) : 0;
 
-  const handleCreateTrip = (e) => {
+  const handleCreateTrip = async (e) => {
     e.preventDefault();
-    if (isBlocked || !source || !destination || !selectedVehicleId || !selectedDriver || !cargoWeight || !distance) return;
+    if (!currentOrg || isBlocked || !source || !destination || !selectedVehicleId || !selectedDriverId || !cargoWeight) return;
 
-    const newTrip = {
-      id: `TR-${String(trips.length + 1).padStart(3, '0')}`,
-      source,
-      destination,
-      vehicle: selectedVehicleObj.registrationNumber,
-      driver: selectedDriver,
+    const payload = {
+      organizationId: currentOrg.id,
+      createdByUserId: currentUser?.id || null,
+      source: source.trim(),
+      destination: destination.trim(),
+      vehicleId: selectedVehicleId,
+      driverId: selectedDriverId,
       cargoWeight: parseFloat(cargoWeight),
-      distance: parseFloat(distance),
-      status: 'Dispatched',
-      eta: `${Math.round(parseFloat(distance) * 1.2)} min`
+      plannedDistance: distance ? parseFloat(distance) : null,
+      status: 'DISPATCHED',
     };
 
-    // Update vehicle status in API to ON_TRIP (optimistic update)
     try {
-      vehicleService.update(selectedVehicleId, {
-        ...selectedVehicleObj,
-        status: 'ON_TRIP'
-      });
-      // Update local state list
-      setApiVehicles(prev => prev.map(v => v.id === selectedVehicleId ? { ...v, status: 'ON_TRIP' } : v));
+      setApiError(null);
+      const res = await tripService.create(payload);
+      setTrips((prev) => [res.data, ...prev]);
+      if (selectedVehicleObj) {
+        await vehicleService.update(selectedVehicleId, { ...selectedVehicleObj, status: 'ON_TRIP' });
+        setApiVehicles((prev) => prev.map((v) => (v.id === selectedVehicleId ? { ...v, status: 'ON_TRIP' } : v)));
+      }
+      const driver = apiDrivers.find((d) => d.id === selectedDriverId);
+      if (driver) {
+        await driverService.update(selectedDriverId, { ...driver, status: 'ON_TRIP' });
+        setApiDrivers((prev) => prev.map((d) => (d.id === selectedDriverId ? { ...d, status: 'ON_TRIP' } : d)));
+      }
+      setSource('');
+      setDestination('');
+      setSelectedVehicleId('');
+      setSelectedDriverId('');
+      setCargoWeight('');
+      setDistance('');
+      setActiveStep('DRAFT');
     } catch (err) {
-      console.error('Failed to update vehicle status:', err);
+      console.error('Create trip failed:', err);
+      setApiError(err.message || 'Failed to create trip.');
     }
-
-    saveTrips([newTrip, ...trips]);
-
-    // Clear form
-    setSource('');
-    setDestination('');
-    setSelectedVehicleId('');
-    setSelectedDriver('');
-    setCargoWeight('');
-    setDistance('');
-    setActiveStep('Draft');
   };
 
-  const handleStatusChange = (tripId, newStatus) => {
-    const updated = trips.map(t => {
-      if (t.id !== tripId) return t;
-      return {
-        ...t,
+  const handleStatusChange = async (trip, newStatus) => {
+    if (!currentOrg) return;
+    try {
+      const res = await tripService.update(trip.id, {
+        ...trip,
         status: newStatus,
-        eta: newStatus === 'Completed' ? '—' : t.eta
-      };
-    });
-    saveTrips(updated);
+      });
+      setTrips((prev) => prev.map((t) => (t.id === trip.id ? res.data : t)));
+
+      if (newStatus === 'COMPLETED' || newStatus === 'CANCELLED') {
+        if (trip.vehicleId) {
+          const vehicle = apiVehicles.find((v) => v.id === trip.vehicleId);
+          if (vehicle) {
+            await vehicleService.update(trip.vehicleId, { ...vehicle, status: 'AVAILABLE' });
+            setApiVehicles((prev) => prev.map((v) => (v.id === trip.vehicleId ? { ...v, status: 'AVAILABLE' } : v)));
+          }
+        }
+        if (trip.driverId) {
+          const driver = apiDrivers.find((d) => d.id === trip.driverId);
+          if (driver) {
+            await driverService.update(trip.driverId, { ...driver, status: 'AVAILABLE' });
+            setApiDrivers((prev) => prev.map((d) => (d.id === trip.driverId ? { ...d, status: 'AVAILABLE' } : d)));
+          }
+        }
+      }
+    } catch (err) {
+      setApiError(err.message || 'Failed to update trip status.');
+    }
   };
 
   return (
     <div className="flex-1 flex flex-col min-w-0">
-      
-      {/* Page Header */}
-      <div className="px-6 py-5 border-b border-border">
-        <h2 className="text-base font-bold text-foreground leading-none">Trip Dispatcher</h2>
-        <p className="text-[11px] text-muted-foreground mt-1">
-          Plan, allocate, and dispatch trips with automatic capacity verification.
-        </p>
+      <div className="px-6 py-5 border-b border-border flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-foreground leading-none">Trip Dispatcher</h2>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Plan, allocate, and dispatch trips with API-backed data.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={loadData} disabled={loading}>
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </Button>
       </div>
 
-      {/* Two Column Layout */}
+      {apiError && (
+        <div className="mx-6 mt-3 flex items-center gap-2 text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-3 py-2">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {apiError}
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0 flex-col lg:flex-row gap-0 divide-y lg:divide-y-0 lg:divide-x divide-border overflow-hidden">
-        
-        {/* LEFT COLUMN: Create Trip Form */}
         <div className="lg:w-96 shrink-0 p-6 overflow-y-auto">
           <div className="bg-card border border-border rounded-xl overflow-hidden">
-            
-            {/* Form Header */}
             <div className="px-5 py-4 border-b border-border bg-muted/20">
               <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Trip Lifecycle</p>
-              
-              {/* Lifecycle Progress Bar */}
               <div className="flex items-center justify-between relative px-2">
                 <div className="absolute left-4 right-4 top-3 h-[2px] bg-muted z-0" />
                 {STATUS_FLOW.map((step) => {
                   const active = step === activeStep;
                   return (
-                    <button
-                      key={step}
-                      type="button"
-                      onClick={() => setActiveStep(step)}
-                      className="flex flex-col items-center z-10 focus:outline-none cursor-pointer"
-                    >
+                    <button key={step} type="button" onClick={() => setActiveStep(step)} className="flex flex-col items-center z-10 focus:outline-none cursor-pointer">
                       <div className={`h-6.5 w-6.5 rounded-full flex items-center justify-center border text-[10px] font-bold transition-all ${
-                        active 
-                          ? 'bg-primary border-primary text-primary-foreground shadow-sm'
-                          : 'bg-card border-border text-muted-foreground hover:border-muted-foreground'
+                        active ? 'bg-primary border-primary text-primary-foreground shadow-sm' : 'bg-card border-border text-muted-foreground'
                       }`}>
-                        {step.charAt(0)}
+                        {STATUS_LABEL[step].charAt(0)}
                       </div>
-                      <span className={`text-[9px] font-semibold mt-1 transition-colors ${active ? 'text-primary' : 'text-muted-foreground'}`}>
-                        {step}
+                      <span className={`text-[9px] font-semibold mt-1 ${active ? 'text-primary' : 'text-muted-foreground'}`}>
+                        {STATUS_LABEL[step]}
                       </span>
                     </button>
                   );
@@ -195,127 +189,81 @@ export default function TripsPage() {
               </div>
             </div>
 
-            {/* Form */}
             <form onSubmit={handleCreateTrip} className="p-5 space-y-4">
               <p className="text-xs font-bold text-foreground uppercase tracking-wide border-b border-border/60 pb-1">Create Trip</p>
-              
               <div className="space-y-3">
-                {/* Source */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Source Depot/Hub</label>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Source</label>
                   <div className="relative">
                     <MapPin className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      type="text"
-                      value={source}
-                      onChange={e => setSource(e.target.value)}
-                      placeholder="e.g. Gandhinagar Depot"
-                      className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      required
-                    />
+                    <input type="text" value={source} onChange={(e) => setSource(e.target.value)} placeholder="e.g. Depot A" className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs focus:outline-none focus:ring-2 focus:ring-ring" required />
                   </div>
                 </div>
-
-                {/* Destination */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Destination Hub/Site</label>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Destination</label>
                   <div className="relative">
                     <MapPin className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      type="text"
-                      value={destination}
-                      onChange={e => setDestination(e.target.value)}
-                      placeholder="e.g. Ahmedabad Hub"
-                      className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      required
-                    />
+                    <input type="text" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="e.g. Hub B" className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs focus:outline-none focus:ring-2 focus:ring-ring" required />
                   </div>
                 </div>
-
-                {/* Vehicle Selector (Available Only) */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Vehicle (Available Only)</label>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Vehicle (Available)</label>
                   <Select value={selectedVehicleId} onValueChange={setSelectedVehicleId}>
-                    <SelectTrigger className="w-full bg-muted/30">
-                      <SelectValue placeholder="Select available vehicle..." />
-                    </SelectTrigger>
+                    <SelectTrigger className="w-full bg-muted/30"><SelectValue placeholder="Select vehicle..." /></SelectTrigger>
                     <SelectContent>
                       {availableVehicles.length === 0 ? (
-                        <SelectItem value="" disabled>No vehicles available</SelectItem>
+                        <SelectItem value="none" disabled>No vehicles available</SelectItem>
                       ) : (
-                        availableVehicles.map(v => (
+                        availableVehicles.map((v) => (
                           <SelectItem key={v.id} value={v.id}>
-                            {v.registrationNumber} — {v.maxLoadCapacity} kg capacity
+                            {v.registrationNumber} — {v.maxLoadCapacity} kg
                           </SelectItem>
                         ))
                       )}
                     </SelectContent>
                   </Select>
                 </div>
-
-                {/* Driver Selector (Available Only) */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Driver (Available Only)</label>
-                  <Select value={selectedDriver} onValueChange={setSelectedDriver}>
-                    <SelectTrigger className="w-full bg-muted/30">
-                      <SelectValue placeholder="Select available driver..." />
-                    </SelectTrigger>
+                  <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Driver (Available)</label>
+                  <Select value={selectedDriverId} onValueChange={setSelectedDriverId}>
+                    <SelectTrigger className="w-full bg-muted/30"><SelectValue placeholder="Select driver..." /></SelectTrigger>
                     <SelectContent>
-                      {availableDrivers.map(d => (
-                        <SelectItem key={d.name} value={d.name}>{d.name}</SelectItem>
-                      ))}
+                      {availableDrivers.length === 0 ? (
+                        <SelectItem value="none" disabled>No drivers available</SelectItem>
+                      ) : (
+                        availableDrivers.map((d) => (
+                          <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
-
-                {/* Cargo Weight */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Cargo Weight (kg)</label>
                   <div className="relative">
                     <Package className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      type="number"
-                      value={cargoWeight}
-                      onChange={e => setCargoWeight(e.target.value)}
-                      placeholder="e.g. 450"
-                      className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-                      required
-                    />
+                    <input type="number" value={cargoWeight} onChange={(e) => setCargoWeight(e.target.value)} className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring" required />
                   </div>
                 </div>
-
-                {/* Planned Distance */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Planned Distance (km)</label>
                   <div className="relative">
                     <Navigation className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      type="number"
-                      value={distance}
-                      onChange={e => setDistance(e.target.value)}
-                      placeholder="e.g. 38"
-                      className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-                      required
-                    />
+                    <input type="number" value={distance} onChange={(e) => setDistance(e.target.value)} className="pl-8 pr-3 py-1.5 w-full rounded-md border border-border bg-muted/30 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                 </div>
               </div>
 
-              {/* Capacity Warning / Overload blocker block */}
               {selectedVehicleObj && cargoWeight && (
                 <div className={`p-3 rounded-lg border text-[11px] leading-relaxed flex gap-2 ${
-                  isBlocked
-                    ? 'bg-destructive/10 border-destructive/20 text-destructive'
-                    : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                  isBlocked ? 'bg-destructive/10 border-destructive/20 text-destructive' : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                 }`}>
                   {isBlocked ? (
                     <>
                       <ShieldAlert className="h-4 w-4 shrink-0" />
                       <div>
                         <p className="font-semibold">Capacity Blocked</p>
-                        <p>Vehicle Max: {maxCap} kg</p>
-                        <p>Cargo weight: {cargoNum} kg</p>
-                        <p className="font-bold mt-1">✗ Capacity exceeded by {exceededBy} kg — dispatch blocked.</p>
+                        <p>Exceeded by {exceededBy} kg</p>
                       </div>
                     </>
                   ) : (
@@ -323,134 +271,83 @@ export default function TripsPage() {
                       <Check className="h-4 w-4 shrink-0" />
                       <div>
                         <p className="font-semibold">Capacity Safe</p>
-                        <p>Vehicle Capacity: {maxCap} kg</p>
-                        <p>Cargo weight: {cargoNum} kg ({((cargoNum / maxCap) * 100).toFixed(0)}% utilized)</p>
+                        <p>{cargoNum} / {maxCap} kg</p>
                       </div>
                     </>
                   )}
                 </div>
               )}
 
-              {/* Actions */}
-              <div className="flex gap-2 pt-2">
-                <Button
-                  type="submit"
-                  disabled={isBlocked || !source || !destination || !selectedVehicleId || !selectedDriver || !cargoWeight || !distance}
-                  className="flex-1 h-9 text-xs"
-                >
-                  Dispatch
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-9 text-xs"
-                  onClick={() => {
-                    setSource(''); setDestination(''); setSelectedVehicleId(''); setSelectedDriver(''); setCargoWeight(''); setDistance('');
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
+              <Button type="submit" disabled={isBlocked || !source || !destination || !selectedVehicleId || !selectedDriverId || !cargoWeight || !currentOrg} className="w-full h-9 text-xs">
+                Dispatch
+              </Button>
             </form>
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Live Board */}
         <div className="flex-1 p-6 overflow-y-auto">
           <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col h-full min-h-[400px]">
             <div className="px-5 py-4 border-b border-border shrink-0">
               <h3 className="text-sm font-semibold text-foreground">Live Board</h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">Real-time status updates of active and scheduled dispatches.</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{trips.length} trips from API</p>
             </div>
-
             <div className="flex-1 p-5 space-y-3.5 overflow-y-auto">
-              {trips.length === 0 ? (
-                <div className="py-16 text-center text-sm text-muted-foreground">
-                  No trips dispatched yet.
-                </div>
+              {loading ? (
+                <div className="py-16 text-center text-sm text-muted-foreground">Loading trips...</div>
+              ) : trips.length === 0 ? (
+                <div className="py-16 text-center text-sm text-muted-foreground">No trips yet. Dispatch one from the form.</div>
               ) : (
-                trips.map(trip => (
-                  <div
-                    key={trip.id}
-                    className="border border-border/80 rounded-xl bg-muted/15 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-primary/20 transition-all group"
-                  >
+                trips.map((trip) => (
+                  <div key={trip.id} className="border border-border/80 rounded-xl bg-muted/15 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-foreground text-sm">{trip.id}</span>
-                        <span className="text-[10px] text-muted-foreground">·</span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-foreground text-sm">{trip.id?.slice(0, 8)}</span>
                         <span className="text-xs font-semibold text-primary/95 flex items-center gap-1">
                           <Truck className="h-3.5 w-3.5" />
-                          {trip.vehicle}
+                          {trip.vehicleRegistrationNumber || trip.vehicleName || '—'}
                         </span>
-                        <span className="text-[10px] text-muted-foreground">·</span>
                         <span className="text-xs text-muted-foreground flex items-center gap-1">
                           <Users className="h-3.5 w-3.5" />
-                          {trip.driver}
+                          {trip.driverName || '—'}
                         </span>
                       </div>
-                      
-                      {/* Route Info */}
                       <p className="text-xs font-semibold text-foreground flex items-center gap-2">
                         <span>{trip.source}</span>
                         <ArrowRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                         <span>{trip.destination}</span>
                       </p>
-
                       <div className="flex items-center gap-3.5 text-[11px] text-muted-foreground">
                         <span className="font-mono">Cargo: {trip.cargoWeight} kg</span>
-                        <span>·</span>
-                        <span className="font-mono">Distance: {trip.distance} km</span>
-                        <span>·</span>
-                        <span className="font-mono">ETA: {trip.eta}</span>
+                        {trip.plannedDistance != null && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono">Distance: {trip.plannedDistance} km</span>
+                          </>
+                        )}
                       </div>
                     </div>
-
-                    {/* Actions & Status tag */}
-                    <div className="flex items-center gap-2.5 shrink-0 self-end md:self-center">
-                      {/* Status Tag */}
+                    <div className="flex items-center gap-2.5 shrink-0">
                       <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold ${
-                        trip.status === 'Dispatched' ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400' :
-                        trip.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
-                        trip.status === 'Cancelled' ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
+                        trip.status === 'DISPATCHED' ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400' :
+                        trip.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
+                        trip.status === 'CANCELLED' ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
                         'bg-muted text-muted-foreground'
                       }`}>
-                        <CircleDot className="h-2.5 w-2.5" />
-                        {trip.status}
+                        {STATUS_LABEL[trip.status] || trip.status}
                       </span>
-
-                      {/* Quick flow controllers */}
                       <div className="flex gap-1.5">
-                        {trip.status === 'Draft' && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-sky-500 hover:bg-sky-500/10"
-                            onClick={() => handleStatusChange(trip.id, 'Dispatched')}
-                            title="Dispatch Trip"
-                          >
+                        {trip.status === 'DRAFT' && (
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-sky-500" onClick={() => handleStatusChange(trip, 'DISPATCHED')} title="Dispatch">
                             <Play className="h-3.5 w-3.5" />
                           </Button>
                         )}
-                        {trip.status === 'Dispatched' && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-emerald-500 hover:bg-emerald-500/10"
-                            onClick={() => handleStatusChange(trip.id, 'Completed')}
-                            title="Mark Completed"
-                          >
+                        {trip.status === 'DISPATCHED' && (
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-500" onClick={() => handleStatusChange(trip, 'COMPLETED')} title="Complete">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                           </Button>
                         )}
-                        {(trip.status === 'Draft' || trip.status === 'Dispatched') && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-destructive hover:bg-destructive/10"
-                            onClick={() => handleStatusChange(trip.id, 'Cancelled')}
-                            title="Cancel Trip"
-                          >
+                        {(trip.status === 'DRAFT' || trip.status === 'DISPATCHED') && (
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleStatusChange(trip, 'CANCELLED')} title="Cancel">
                             <XCircle className="h-3.5 w-3.5" />
                           </Button>
                         )}
@@ -460,22 +357,9 @@ export default function TripsPage() {
                 ))
               )}
             </div>
-
-            {/* Note footer */}
-            <div className="px-5 py-3.5 border-t border-border bg-muted/10 text-[10px] text-muted-foreground leading-normal shrink-0">
-              💡 <span className="font-semibold text-foreground/80">Workflow sequence on Complete:</span> vehicle odometer updates → fuel consumption logged → toll & expenses logged → vehicle & driver become available again in active pool.
-            </div>
           </div>
         </div>
-
       </div>
     </div>
-  );
-}
-
-// ─── Inline components needed ──────────────────────────────────────────────────
-function CircleDot({ className }) {
-  return (
-    <span className={`inline-block h-2 w-2 rounded-full shrink-0 ${className}`} />
   );
 }

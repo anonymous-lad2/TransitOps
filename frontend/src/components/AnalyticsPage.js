@@ -1,96 +1,106 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Gauge, TrendingUp, IndianRupee, Percent, BarChart3, Clock,
-  ArrowUpRight, AlertCircle, Sparkles
+  Gauge, TrendingUp, IndianRupee, Percent, AlertCircle, Sparkles
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { vehicleService } from '../services/vehicleService';
-
-// ─── Static Data Mocks if LocalStorage Empty ──────────────────────────────────
-
-const MOCK_REVENUE = [
-  { month: 'Jan', val: 42000 },
-  { month: 'Feb', val: 51000 },
-  { month: 'Mar', val: 48000 },
-  { month: 'Apr', val: 65000 },
-  { month: 'May', val: 58000 },
-  { month: 'Jun', val: 78000 },
-  { month: 'Jul', val: 72000 },
-];
-
-const MOCK_COSTLIEST = [
-  { name: 'TRUCK-11', cost: 18000, color: 'bg-rose-500', width: '90%' },
-  { name: 'MINI-03',  cost: 6200,  color: 'bg-amber-500', width: '45%' },
-  { name: 'VAN-05',   cost: 3150,  color: 'bg-sky-500',   width: '25%' },
-];
-
-// ─── Component ────────────────────────────────────────────────────────────────
+import { fuelLogService } from '../services/fuelLogService';
+import { expenseService } from '../services/expenseService';
+import { tripService } from '../services/tripService';
 
 export default function AnalyticsPage() {
   const { currentOrg } = useAppContext();
   const [vehicles, setVehicles] = useState([]);
-  const [loading, setLoading] = useState(false);
-
-  // Fetch metrics dynamically from localStorage to show real operational cost!
   const [fuelLogs, setFuelLogs] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [trips, setTrips] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // Sync with fuel expenses page data
-    const logs = localStorage.getItem('transitops_fuel_logs');
-    const exps = localStorage.getItem('transitops_expenses');
-    if (logs) setFuelLogs(JSON.parse(logs));
-    if (exps) setExpenses(JSON.parse(exps));
-  }, []);
-
-  useEffect(() => {
-    const loadVehicles = async () => {
+    const load = async () => {
       if (!currentOrg) return;
       try {
         setLoading(true);
-        const res = await vehicleService.list(currentOrg.id);
-        setVehicles(res.data || []);
+        const [vRes, fRes, eRes, tRes] = await Promise.all([
+          vehicleService.list(currentOrg.id),
+          fuelLogService.list(currentOrg.id),
+          expenseService.list(currentOrg.id),
+          tripService.list(currentOrg.id),
+        ]);
+        setVehicles(vRes.data || []);
+        setFuelLogs(fRes.data || []);
+        setExpenses(eRes.data || []);
+        setTrips(tRes.data || []);
       } catch (err) {
-        console.error('Failed to fetch vehicles for analytics:', err);
+        console.error('Failed to fetch analytics data:', err);
       } finally {
         setLoading(false);
       }
     };
-    loadVehicles();
+    load();
   }, [currentOrg]);
 
-  // Calculations
-  const fuelCostTotal = fuelLogs.reduce((sum, log) => sum + log.cost, 0);
-  const maintCostTotal = expenses.reduce((sum, exp) => sum + exp.maintLinked, 0);
-  const totalOperationalCost = (fuelCostTotal + maintCostTotal) || 34070; // fallback to user design cost if empty
+  const fuelCostTotal = fuelLogs.reduce((sum, log) => sum + Number(log.totalCost || 0), 0);
+  const expenseTotal = expenses.reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
+  const totalOperationalCost = fuelCostTotal + expenseTotal;
+  const totalAcquisitionCost = vehicles.reduce((sum, v) => sum + Number(v.acquisitionCost || 0), 0);
+  const totalRevenue = trips.reduce((sum, t) => sum + Number(t.revenue || 0), 0);
 
-  // Sum total acquisition cost of vehicles for ROI formula: (Revenue - (Maint + Fuel)) / Acquisition Cost
-  const totalAcquisitionCost = vehicles.reduce((sum, v) => sum + (v.acquisitionCost || 0), 0) || 12500000;
-  
-  // Total Mock Revenue sum
-  const totalRevenue = MOCK_REVENUE.reduce((sum, item) => sum + item.val, 0);
-  
-  // Calculate ROI percentage based on formula
-  const calculatedROI = totalAcquisitionCost > 0 
-    ? ((totalRevenue - totalOperationalCost) / totalAcquisitionCost) * 100 
-    : 14.2;
+  const totalLiters = fuelLogs.reduce((sum, log) => sum + Number(log.liters || 0), 0);
+  const totalOdo = vehicles.reduce((sum, v) => sum + Number(v.odometer || 0), 0);
+  const fuelEfficiency = totalLiters > 0 ? (totalOdo / totalLiters) : 0;
+
+  const onTrip = vehicles.filter((v) => v.status === 'ON_TRIP').length;
+  const utilization = vehicles.length > 0 ? Math.round((onTrip / vehicles.length) * 100) : 0;
+
+  const calculatedROI = totalAcquisitionCost > 0
+    ? ((totalRevenue - totalOperationalCost) / totalAcquisitionCost) * 100
+    : 0;
+
+  // Monthly revenue buckets from trip.completedAt / dateCreated
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const revenueByMonth = monthNames.map((month, idx) => {
+    const val = trips.reduce((sum, t) => {
+      const raw = t.completedAt || t.dateCreated;
+      if (!raw || t.status !== 'COMPLETED') return sum;
+      const d = new Date(typeof raw === 'number' ? raw : raw);
+      return d.getMonth() === idx ? sum + Number(t.revenue || 0) : sum;
+    }, 0);
+    return { month, val };
+  });
+  const maxRevenue = Math.max(1, ...revenueByMonth.map((m) => m.val));
+
+  // Costliest vehicles = fuel + expenses by vehicleId
+  const costByVehicle = {};
+  fuelLogs.forEach((log) => {
+    if (!log.vehicleId) return;
+    costByVehicle[log.vehicleId] = (costByVehicle[log.vehicleId] || 0) + Number(log.totalCost || 0);
+  });
+  expenses.forEach((exp) => {
+    if (!exp.vehicleId) return;
+    costByVehicle[exp.vehicleId] = (costByVehicle[exp.vehicleId] || 0) + Number(exp.amount || 0);
+  });
+  const costliest = Object.entries(costByVehicle)
+    .map(([id, cost]) => {
+      const v = vehicles.find((x) => x.id === id);
+      return { name: v?.registrationNumber || id.slice(0, 8), cost };
+    })
+    .sort((a, b) => b.cost - a.cost)
+    .slice(0, 5);
+  const maxCost = Math.max(1, ...costliest.map((c) => c.cost));
+  const costColors = ['bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-violet-500', 'bg-emerald-500'];
 
   return (
     <div className="flex-1 flex flex-col min-w-0 overflow-y-auto p-6 space-y-6">
-      
-      {/* Page Header */}
-      <div className="px-6 py-5 border-b border-border">
+      <div>
         <h2 className="text-base font-bold text-foreground leading-none">Reports & Analytics</h2>
         <p className="text-[11px] text-muted-foreground mt-1">
-          Operational efficiency, revenue metrics, and fleet return on investment.
+          {loading ? 'Loading API metrics...' : 'Computed from live vehicles, trips, fuel, and expenses'}
         </p>
       </div>
 
-      {/* ─── KPI Cards row ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
-        {/* Fuel Efficiency */}
-        <div className="bg-card border border-border rounded-xl p-5 space-y-4 hover:shadow-sm transition-shadow">
+        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Fuel Efficiency</span>
             <div className="h-8 w-8 rounded-lg bg-sky-500/10 flex items-center justify-center">
@@ -98,13 +108,14 @@ export default function AnalyticsPage() {
             </div>
           </div>
           <div className="space-y-1">
-            <p className="text-2xl font-black text-foreground tracking-tight">8.4 km/L</p>
-            <p className="text-[10px] text-muted-foreground">Fleet average diesel usage</p>
+            <p className="text-2xl font-black text-foreground tracking-tight">
+              {fuelEfficiency > 0 ? `${fuelEfficiency.toFixed(1)} km/L` : '—'}
+            </p>
+            <p className="text-[10px] text-muted-foreground">Odometer / liters logged</p>
           </div>
         </div>
 
-        {/* Fleet Utilization */}
-        <div className="bg-card border border-border rounded-xl p-5 space-y-4 hover:shadow-sm transition-shadow">
+        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Fleet Utilization</span>
             <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
@@ -112,13 +123,12 @@ export default function AnalyticsPage() {
             </div>
           </div>
           <div className="space-y-1">
-            <p className="text-2xl font-black text-foreground tracking-tight">81%</p>
-            <p className="text-[10px] text-muted-foreground">Active dispatch allocation rate</p>
+            <p className="text-2xl font-black text-foreground tracking-tight">{utilization}%</p>
+            <p className="text-[10px] text-muted-foreground">{onTrip} of {vehicles.length} on trip</p>
           </div>
         </div>
 
-        {/* Operational Cost */}
-        <div className="bg-card border border-border rounded-xl p-5 space-y-4 hover:shadow-sm transition-shadow">
+        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Operational Cost</span>
             <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
@@ -129,12 +139,11 @@ export default function AnalyticsPage() {
             <p className="text-2xl font-black text-foreground tracking-tight">
               ₹{totalOperationalCost.toLocaleString('en-IN')}
             </p>
-            <p className="text-[10px] text-muted-foreground">Fuel + linked maintenance spent</p>
+            <p className="text-[10px] text-muted-foreground">Fuel + expenses</p>
           </div>
         </div>
 
-        {/* Vehicle ROI */}
-        <div className="bg-card border border-border rounded-xl p-5 space-y-4 hover:shadow-sm transition-shadow">
+        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Vehicle ROI</span>
             <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -142,61 +151,34 @@ export default function AnalyticsPage() {
             </div>
           </div>
           <div className="space-y-1">
-            <p className="text-2xl font-black text-foreground tracking-tight">
-              {calculatedROI.toFixed(1)}%
-            </p>
-            <div className="flex items-center gap-1 mt-0.5">
-              <p className="text-[10px] text-muted-foreground">Net operating yield</p>
-              <span className="inline-flex items-center gap-0.5 text-[9px] text-emerald-500 font-semibold bg-emerald-500/10 px-1 rounded">
-                <ArrowUpRight className="h-2 w-2" /> +1.2%
-              </span>
-            </div>
+            <p className="text-2xl font-black text-foreground tracking-tight">{calculatedROI.toFixed(1)}%</p>
+            <p className="text-[10px] text-muted-foreground">Revenue ₹{totalRevenue.toLocaleString('en-IN')}</p>
           </div>
         </div>
-
       </div>
 
-      {/* ROI Note Banner */}
-      <div className="border border-border/80 bg-muted/20 p-3 rounded-lg flex items-center gap-2 text-[11px] text-muted-foreground leading-normal">
+      <div className="border border-border/80 bg-muted/20 p-3 rounded-lg flex items-center gap-2 text-[11px] text-muted-foreground">
         <AlertCircle className="h-4 w-4 text-primary shrink-0" />
         <span>
-          <strong className="text-foreground font-semibold">ROI formula:</strong> (Revenue - (Maintenance + Fuel)) / Acquisition Cost
+          <strong className="text-foreground font-semibold">ROI formula:</strong> (Revenue - (Expenses + Fuel)) / Acquisition Cost
         </span>
       </div>
 
-      {/* ─── Charts Section ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Monthly Revenue Chart */}
         <div className="lg:col-span-2 bg-card border border-border rounded-xl p-5 space-y-6">
           <div>
-            <h3 className="text-sm font-semibold text-foreground">Monthly Revenue</h3>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Trips billing receipts in INR</p>
+            <h3 className="text-sm font-semibold text-foreground">Monthly Revenue (Completed Trips)</h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">From trip.revenue on completed trips</p>
           </div>
-
-          {/* Simple Pure CSS Bar Chart */}
-          <div className="flex items-end justify-between h-48 pt-6 px-4 border-b border-border relative">
-            
-            {/* Grid line indicators */}
-            <div className="absolute left-0 right-0 top-6 border-t border-dashed border-border/40 text-[9px] text-muted-foreground/40 pl-1 select-none pointer-events-none">₹80k</div>
-            <div className="absolute left-0 right-0 top-20 border-t border-dashed border-border/40 text-[9px] text-muted-foreground/40 pl-1 select-none pointer-events-none">₹50k</div>
-            <div className="absolute left-0 right-0 top-36 border-t border-dashed border-border/40 text-[9px] text-muted-foreground/40 pl-1 select-none pointer-events-none">₹20k</div>
-
-            {MOCK_REVENUE.map((item) => {
-              const maxVal = 80000;
-              const pctHeight = `${(item.val / maxVal) * 100}%`;
+          <div className="flex items-end justify-between h-48 pt-6 px-4 border-b border-border relative gap-1">
+            {revenueByMonth.map((item) => {
+              const pctHeight = `${Math.max(2, (item.val / maxRevenue) * 100)}%`;
               return (
-                <div key={item.month} className="flex flex-col items-center gap-2 w-1/8 group cursor-pointer relative z-10">
-                  {/* Tooltip */}
+                <div key={item.month} className="flex flex-col items-center gap-2 flex-1 group cursor-pointer relative z-10">
                   <div className="absolute bottom-full mb-1 bg-popover text-popover-foreground border border-border px-2 py-0.5 rounded text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-md">
                     ₹{item.val.toLocaleString()}
                   </div>
-                  {/* Bar */}
-                  <div 
-                    className="w-8 sm:w-10 rounded-t bg-primary/80 group-hover:bg-primary transition-all duration-300 shadow-sm"
-                    style={{ height: pctHeight }}
-                  />
-                  {/* Label */}
+                  <div className="w-full max-w-10 rounded-t bg-primary/80 group-hover:bg-primary transition-all" style={{ height: item.val > 0 ? pctHeight : '2px' }} />
                   <span className="text-[10px] font-semibold text-muted-foreground">{item.month}</span>
                 </div>
               );
@@ -204,40 +186,34 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        {/* Top Costliest Vehicles list */}
-        <div className="bg-card border border-border rounded-xl p-5 flex flex-col justify-between gap-5">
+        <div className="bg-card border border-border rounded-xl p-5 flex flex-col gap-5">
           <div>
             <h3 className="text-sm font-semibold text-foreground">Top Costliest Vehicles</h3>
-            <p className="text-[11px] text-muted-foreground mt-0.5">Top overhead contributors in Indian Rupee</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Fuel + expenses by vehicle</p>
           </div>
-
-          <div className="space-y-5 flex-1 flex flex-col justify-center">
-            {MOCK_COSTLIEST.map((v) => (
-              <div key={v.name} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="font-mono text-foreground">{v.name}</span>
-                  <span className="text-muted-foreground">₹{v.cost.toLocaleString('en-IN')}</span>
+          <div className="space-y-5 flex-1">
+            {costliest.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">No cost data yet.</p>
+            ) : (
+              costliest.map((v, i) => (
+                <div key={v.name} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="font-mono text-foreground">{v.name}</span>
+                    <span className="text-muted-foreground">₹{v.cost.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-muted overflow-hidden">
+                    <div className={`h-full rounded-full ${costColors[i % costColors.length]}`} style={{ width: `${(v.cost / maxCost) * 100}%` }} />
+                  </div>
                 </div>
-                {/* Horizontal Progress Bar */}
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
-                  <div className={`h-full rounded-full ${v.color} transition-all duration-500`} style={{ width: v.width }} />
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
-
-          {/* Sparkline Insights info */}
           <div className="bg-primary/5 rounded-lg p-3 text-[11px] text-muted-foreground leading-normal flex items-start gap-2">
             <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-            <span>
-              <strong className="text-foreground/80 font-semibold">Asset suggestion:</strong> Replacing `TRUCK-11` engine head has increased overall service expense. Consider leasing option to lower CAPEX.
-            </span>
+            <span>Metrics update automatically as you add fuel, expenses, and trips.</span>
           </div>
-
         </div>
-
       </div>
-
     </div>
   );
 }

@@ -121,13 +121,16 @@ public class UserService {
         membership.setUser(user);
         membership.setOrganization(organization);
         membership.setEnabled(true);
+        // First membership gets admin so the creator can manage the org.
+        membership.setRole("admin");
         userOrganizationDao.save(membership);
     }
 
     public AuthResponse register(AuthRegisterRequest request) {
         UserCreateDto dto = new UserCreateDto();
         dto.setFirstName(request.getFirstName().trim());
-        dto.setLastName(request.getLastName() != null ? request.getLastName().trim() : null);
+        String lastName = request.getLastName() != null ? request.getLastName().trim() : "";
+        dto.setLastName(lastName.isEmpty() ? "-" : lastName);
         dto.setEmail(request.getEmail().trim().toLowerCase());
         dto.setPassword(request.getPassword());
 

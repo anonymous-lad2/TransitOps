@@ -18,7 +18,11 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
 
 jwt:
-  secret: ${JWT_SECRET:change-me-in-production-use-a-long-random-string}
+  secret: change-me-in-production-use-a-long-random-string
 
 server:
   port: 8089
+
+app:
+  cors:
+    allowed-origins: http://localhost:3000

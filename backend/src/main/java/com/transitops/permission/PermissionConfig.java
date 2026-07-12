@@ -105,13 +105,22 @@ public class PermissionConfig {
     // ── Public API ────────────────────────────────────────────────────────────
 
     public boolean isPublicPath(String method, String requestPath) {
+        EndpointInfo info = findEndpoint(method, requestPath);
+        return info != null && info.isPublic();
+    }
+
+    public boolean isKnownPath(String method, String requestPath) {
+        return findEndpoint(method, requestPath) != null;
+    }
+
+    public EndpointInfo findEndpoint(String method, String requestPath) {
         String normalized = stripPrefix(requestPath);
         for (EndpointInfo info : endpoints.values()) {
             if (info.method().equalsIgnoreCase(method) && pathMatches(info.path(), normalized)) {
-                return info.isPublic();
+                return info;
             }
         }
-        return false;
+        return null;
     }
 
     public boolean isNoOrgRequired(String method, String requestPath) {

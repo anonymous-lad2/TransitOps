@@ -1,6 +1,9 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { organizationService } from '../services/organizationService';
-import { userService } from '../services/userService';
+
+const TOKEN_KEY = 'transitops_token';
+const USER_KEY = 'transitops_user';
+const ORG_KEY = 'transitops_org_id';
 
 const AppContext = createContext(null);
 
@@ -8,36 +11,48 @@ export function AppProvider({ children }) {
   const [organizations, setOrganizations] = useState([]);
   const [currentOrg, setCurrentOrg] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Initial load: Fetch organizations
   const loadConfig = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await organizationService.list({ size: 100 });
-      const orgs = res.data || [];
-      setOrganizations(orgs);
-      
-      // Load saved org from localstorage or default to first
-      const savedOrgId = localStorage.getItem('transitops_org_id');
-      const found = orgs.find(o => o.id === savedOrgId);
-      if (found) {
-        setCurrentOrg(found);
-      } else if (orgs.length > 0) {
-        setCurrentOrg(orgs[0]);
-        localStorage.setItem('transitops_org_id', orgs[0].id);
-      }
 
-      // Check for saved user session
-      const savedUser = localStorage.getItem('transitops_user');
+      const savedUser = localStorage.getItem(USER_KEY);
       if (savedUser) {
         try {
           setCurrentUser(JSON.parse(savedUser));
         } catch (e) {
-          localStorage.removeItem('transitops_user');
+          localStorage.removeItem(USER_KEY);
         }
+      }
+
+      const res = await organizationService.list({ size: 100 });
+      const orgs = res.data || [];
+      setOrganizations(orgs);
+
+      const savedOrgId = localStorage.getItem(ORG_KEY);
+      const found = orgs.find((o) => o.id === savedOrgId);
+      if (found) {
+        setCurrentOrg(found);
+      } else if (orgs.length > 0) {
+        // Prefer an org the user belongs to when memberships are present
+        let preferred = orgs[0];
+        try {
+          const user = savedUser ? JSON.parse(savedUser) : null;
+          const membershipOrgIds = (user?.memberships || []).map((m) => m.organizationId);
+          const matched = orgs.find((o) => membershipOrgIds.includes(o.id));
+          if (matched) preferred = matched;
+        } catch (_) {
+          /* ignore */
+        }
+        setCurrentOrg(preferred);
+        localStorage.setItem(ORG_KEY, preferred.id);
+      } else {
+        setCurrentOrg(null);
+        localStorage.removeItem(ORG_KEY);
       }
     } catch (err) {
       console.error('Failed to load initial config', err);
@@ -54,29 +69,50 @@ export function AppProvider({ children }) {
   const selectOrg = (org) => {
     setCurrentOrg(org);
     if (org) {
-      localStorage.setItem('transitops_org_id', org.id);
+      localStorage.setItem(ORG_KEY, org.id);
     } else {
-      localStorage.removeItem('transitops_org_id');
+      localStorage.removeItem(ORG_KEY);
     }
   };
 
   const handleCreateOrg = async (name, country = 'IN', timezone = 'Asia/Kolkata') => {
     const res = await organizationService.create({ name, enabled: true, timezone, country });
     const newOrg = res.data;
-    setOrganizations(prev => [...prev, newOrg]);
+    setOrganizations((prev) => [...prev, newOrg]);
     selectOrg(newOrg);
     return newOrg;
   };
 
-  const handleLogin = (user) => {
+  const handleLogin = (user, authToken) => {
     setCurrentUser(user);
-    localStorage.setItem('transitops_user', JSON.stringify(user));
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (authToken) {
+      setToken(authToken);
+      localStorage.setItem(TOKEN_KEY, authToken);
+    }
+
+    const memberships = user?.memberships || [];
+    if (memberships.length > 0) {
+      const preferredId = memberships[0].organizationId;
+      const matched = organizations.find((o) => o.id === preferredId);
+      if (matched) {
+        selectOrg(matched);
+      } else {
+        localStorage.setItem(ORG_KEY, preferredId);
+      }
+    }
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
-    localStorage.removeItem('transitops_user');
+    setToken(null);
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(TOKEN_KEY);
   };
+
+  const userNeedsOrg = Boolean(
+    currentUser && (!currentUser.memberships || currentUser.memberships.length === 0) && !currentOrg
+  );
 
   return (
     <AppContext.Provider
@@ -84,13 +120,15 @@ export function AppProvider({ children }) {
         organizations,
         currentOrg,
         currentUser,
+        token,
         loading,
         error,
+        userNeedsOrg,
         selectOrg,
         createOrg: handleCreateOrg,
         login: handleLogin,
         logout: handleLogout,
-        reload: loadConfig
+        reload: loadConfig,
       }}
     >
       {children}

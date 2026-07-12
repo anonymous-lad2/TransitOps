@@ -1,67 +1,83 @@
 package com.transitops.service;
 
 import com.transitops.dao.VehicleDao;
-import com.transitops.dto.VehicleCreateRequest;
+import com.transitops.dao.customQuery.VehicleJpaQueries;
 import com.transitops.dto.VehicleDto;
-import com.transitops.dto.VehicleUpdateRequest;
+import com.transitops.dto.VehicleListFilterDto;
 import com.transitops.entity.Vehicle;
+import com.transitops.entity.VehicleStatus;
 import com.transitops.exception.DuplicateRegistrationException;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.VehicleMapper;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class VehicleService {
 
     private final VehicleDao vehicleDao;
+    private final VehicleJpaQueries vehicleJpaQueries;
+    private final VehicleMapper vehicleMapper;
 
-    @Transactional
-    public VehicleDto create(VehicleCreateRequest request, Long orgId, Long userId) {
-        if (vehicleDao.existsByOrgIdAndRegistrationNumber(orgId, request.getRegistrationNumber())) {
-            throw new DuplicateRegistrationException(request.getRegistrationNumber());
-        }
-        Vehicle saved = vehicleDao.save(VehicleMapper.toEntity(request, orgId, userId));
-        return VehicleMapper.toDto(saved);
+    @Transactional(readOnly = true)
+    public VehicleDto get(String id, String organizationId) {
+        return vehicleMapper.toDto(findEntity(id, organizationId));
     }
 
     @Transactional(readOnly = true)
-    public List<VehicleDto> findAll(Long orgId) {
-        return vehicleDao.findByOrgId(orgId).stream()
-                .map(VehicleMapper::toDto)
-                .toList();
+    public Page<VehicleDto> getList(VehicleListFilterDto filter, Pageable pageable) {
+        if (!StringUtils.hasText(filter.getOrganizationId())) {
+            throw new IllegalArgumentException("organizationId is required");
+        }
+        return vehicleJpaQueries.getList(filter, pageable).map(vehicleMapper::toDto);
     }
 
-    @Transactional(readOnly = true)
-    public VehicleDto findById(Long id, Long orgId) {
-        Vehicle vehicle = vehicleDao.findByIdAndOrgId(id, orgId)
-                .orElseThrow(() -> new ResourceNotFoundException("Vehicle", id));
-        return VehicleMapper.toDto(vehicle);
+    public VehicleDto create(VehicleDto dto) {
+        if (!StringUtils.hasText(dto.getOrganizationId())) {
+            throw new IllegalArgumentException("organizationId is required");
+        }
+        if (vehicleDao.existsByOrganizationIdAndRegistrationNumber(
+                dto.getOrganizationId(), dto.getRegistrationNumber())) {
+            throw new DuplicateRegistrationException(dto.getRegistrationNumber());
+        }
+        if (dto.getStatus() == null) {
+            dto.setStatus(VehicleStatus.AVAILABLE);
+        }
+        Vehicle saved = vehicleDao.save(vehicleMapper.toEntity(dto));
+        return vehicleMapper.toDto(saved);
     }
 
-    @Transactional
-    public VehicleDto update(Long id, VehicleUpdateRequest request, Long orgId) {
-        Vehicle vehicle = vehicleDao.findByIdAndOrgId(id, orgId)
-                .orElseThrow(() -> new ResourceNotFoundException("Vehicle", id));
+    public VehicleDto update(String id, VehicleDto dto) {
+        if (!StringUtils.hasText(dto.getOrganizationId())) {
+            throw new IllegalArgumentException("organizationId is required");
+        }
+        Vehicle entity = findEntity(id, dto.getOrganizationId());
 
-        if (request.getRegistrationNumber() != null
-                && !request.getRegistrationNumber().equals(vehicle.getRegistrationNumber())
-                && vehicleDao.existsByOrgIdAndRegistrationNumber(orgId, request.getRegistrationNumber())) {
-            throw new DuplicateRegistrationException(request.getRegistrationNumber());
+        if (!entity.getRegistrationNumber().equals(dto.getRegistrationNumber())
+                && vehicleDao.existsByOrganizationIdAndRegistrationNumber(
+                        dto.getOrganizationId(), dto.getRegistrationNumber())) {
+            throw new DuplicateRegistrationException(dto.getRegistrationNumber());
         }
 
-        VehicleMapper.applyUpdate(vehicle, request);
-        return VehicleMapper.toDto(vehicleDao.save(vehicle));
+        vehicleMapper.apply(dto, entity);
+        return vehicleMapper.toDto(vehicleDao.save(entity));
     }
 
-    @Transactional
-    public void delete(Long id, Long orgId) {
-        if (vehicleDao.findByIdAndOrgId(id, orgId).isEmpty()) {
-            throw new ResourceNotFoundException("Vehicle", id);
+    public void delete(String id, String organizationId) {
+        if (vehicleDao.findByIdAndOrganizationId(id, organizationId).isEmpty()) {
+            throw new ResourceNotFoundException("Vehicle not found: " + id);
         }
-        vehicleDao.deleteByIdAndOrgId(id, orgId);
+        vehicleDao.deleteByIdAndOrganizationId(id, organizationId);
+    }
+
+    public Vehicle findEntity(String id, String organizationId) {
+        return vehicleDao.findByIdAndOrganizationId(id, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + id));
     }
 }

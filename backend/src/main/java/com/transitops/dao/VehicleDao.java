@@ -7,13 +7,13 @@ import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface VehicleDao extends BaseDao<Vehicle, Long> {
+public interface VehicleDao extends BaseDao<Vehicle, String> {
 
-    Optional<Vehicle> findByOrgIdAndRegistrationNumber(Long orgId, String registrationNumber);
+    Optional<Vehicle> findByOrganizationIdAndRegistrationNumber(String organizationId, String registrationNumber);
 
-    boolean existsByOrgIdAndRegistrationNumber(Long orgId, String registrationNumber);
+    boolean existsByOrganizationIdAndRegistrationNumber(String organizationId, String registrationNumber);
 
-    List<Vehicle> findByOrgIdAndStatus(Long orgId, VehicleStatus status);
+    List<Vehicle> findByOrganizationIdAndStatus(String organizationId, VehicleStatus status);
 
-    List<Vehicle> findByOrgIdAndStatusIn(Long orgId, List<VehicleStatus> statuses);
+    List<Vehicle> findByOrganizationIdAndStatusIn(String organizationId, List<VehicleStatus> statuses);
 }

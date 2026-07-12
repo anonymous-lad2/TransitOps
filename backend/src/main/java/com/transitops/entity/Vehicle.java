@@ -13,11 +13,11 @@ import lombok.Setter;
 @Entity
 @Table(
         name = "vehicles",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"org_id", "registration_number"})
+        uniqueConstraints = @UniqueConstraint(columnNames = {"organization_id", "registration_number"})
 )
 @Getter
 @Setter
-public class Vehicle extends BaseEntity {
+public class Vehicle extends OrgScopedEntity {
 
     @Column(name = "registration_number", nullable = false, length = 50)
     private String registrationNumber;

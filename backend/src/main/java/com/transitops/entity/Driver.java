@@ -35,7 +35,7 @@ public class Driver extends OrgScopedEntity {
     @Column(name = "contact_number", length = 20)
     private String contactNumber;
 
-    @Column(name = "safety_score", precision = 4, scale = 2)
+    @Column(name = "safety_score", precision = 5, scale = 2)
     private BigDecimal safetyScore = new BigDecimal("100.00");
 
     @Enumerated(EnumType.STRING)

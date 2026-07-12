@@ -138,24 +138,37 @@ export default function TripsPage() {
   };
 
   const handleStatusChange = async (trip, newStatus, extras = {}) => {
-    if (!currentOrg) return;
+    if (!currentOrg || !trip?.id) return;
     try {
       setApiError(null);
+      // Send only mutable trip fields — never spread list DTO extras
       await tripService.update(trip.id, {
-        ...trip,
         organizationId: currentOrg.id,
+        source: trip.source,
+        destination: trip.destination,
+        vehicleId: trip.vehicleId,
+        driverId: trip.driverId,
+        cargoWeight: trip.cargoWeight,
+        plannedDistance: trip.plannedDistance,
+        startOdometer: trip.startOdometer,
+        endOdometer: trip.endOdometer,
+        fuelConsumed: trip.fuelConsumed,
+        revenue: trip.revenue,
+        actualDistance: trip.actualDistance,
         status: newStatus,
         ...extras,
       });
-      setPage(0);
-      setActiveStep(newStatus);
+      // Stay on the current board step; only this trip leaves the list
+      setTrips((prev) => prev.filter((t) => t.id !== trip.id));
+      setTotalElements((n) => Math.max(0, n - 1));
       setCompleteTrip(null);
       setEndOdometer('');
       setFuelConsumed('');
       setRevenue('');
-      await Promise.all([loadTrips(newStatus, 0), loadVehicles()]);
+      await loadVehicles();
     } catch (err) {
       setApiError(err.message || 'Failed to update trip status.');
+      await loadTrips(activeStep, page);
     }
   };
 
@@ -381,22 +394,53 @@ export default function TripsPage() {
                       </span>
                       <div className="flex gap-1.5">
                         {trip.status === 'DRAFT' && (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-sky-500" onClick={() => handleStatusChange(trip, 'DISPATCHED')} title="Dispatch">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-sky-500"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleStatusChange(trip, 'DISPATCHED');
+                            }}
+                            title="Dispatch"
+                          >
                             <Play className="h-3.5 w-3.5" />
                           </Button>
                         )}
                         {trip.status === 'DISPATCHED' && (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-500" onClick={() => {
-                            setCompleteTrip(trip);
-                            setEndOdometer(trip.startOdometer ? String(Number(trip.startOdometer) + Number(trip.plannedDistance || 0)) : '');
-                            setFuelConsumed(trip.fuelConsumed != null ? String(trip.fuelConsumed) : '');
-                            setRevenue(trip.revenue != null ? String(trip.revenue) : '5000');
-                          }} title="Complete">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-emerald-500"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setCompleteTrip(trip);
+                              setEndOdometer(trip.startOdometer ? String(Number(trip.startOdometer) + Number(trip.plannedDistance || 0)) : '');
+                              setFuelConsumed(trip.fuelConsumed != null ? String(trip.fuelConsumed) : '');
+                              setRevenue(trip.revenue != null ? String(trip.revenue) : '5000');
+                            }}
+                            title="Complete"
+                          >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                           </Button>
                         )}
                         {(trip.status === 'DRAFT' || trip.status === 'DISPATCHED') && (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleStatusChange(trip, 'CANCELLED')} title="Cancel">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-destructive"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleStatusChange(trip, 'CANCELLED');
+                            }}
+                            title="Cancel"
+                          >
                             <XCircle className="h-3.5 w-3.5" />
                           </Button>
                         )}

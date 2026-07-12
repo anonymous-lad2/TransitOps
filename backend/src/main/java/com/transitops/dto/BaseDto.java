@@ -8,9 +8,7 @@ import lombok.Setter;
 @Setter
 public abstract class BaseDto {
 
-    private Long id;
-    private Long orgId;
-    private Long userId;
+    private String id;
     private Date dateCreated;
     private Date lastUpdated;
 }

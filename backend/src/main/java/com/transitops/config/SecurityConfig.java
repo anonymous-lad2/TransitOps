@@ -34,6 +34,18 @@ public class SecurityConfig {
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll()
+                        .requestMatchers(
+                                "/api/health",
+                                "/api/organizations/**",
+                                "/api/users/**",
+                                "/api/vehicles/**",
+                                "/api/fuel-logs/**",
+                                "/api/expenses/**"
+                                "/api/drivers/**",
+                                "/api/trips/**",
+                                "/api/maintenance-logs/**"
+                        ).permitAll()
+                        .anyRequest().authenticated()
                 );
 
         return http.build();

@@ -30,6 +30,22 @@ public class GlobalExceptionHandler {
         );
     }
 
+    @ExceptionHandler(DuplicateRegistrationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDuplicateRegistration(DuplicateRegistrationException ex) {
+        return ApiResponses.error(
+                HttpStatus.CONFLICT,
+                new ApiError("DUPLICATE_REGISTRATION", ex.getMessage())
+        );
+    }
+
+    @ExceptionHandler(DuplicateLicenseException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDuplicateLicense(DuplicateLicenseException ex) {
+        return ApiResponses.error(
+                HttpStatus.CONFLICT,
+                new ApiError("DUPLICATE_LICENSE", ex.getMessage())
+        );
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(IllegalArgumentException ex) {
         return ApiResponses.error(

@@ -5,7 +5,11 @@ import com.transitops.dao.customQuery.VehicleJpaQueries;
 import com.transitops.dto.VehicleDto;
 import com.transitops.dto.VehicleListFilterDto;
 import com.transitops.entity.Vehicle;
+<<<<<<< HEAD
 import com.transitops.entity.VehicleStatus;
+=======
+import com.transitops.entity.status.VehicleStatus;
+>>>>>>> origin/dev-uat
 import com.transitops.exception.DuplicateRegistrationException;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.VehicleMapper;

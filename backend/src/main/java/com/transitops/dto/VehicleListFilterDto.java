@@ -1,6 +1,10 @@
 package com.transitops.dto;
 
+<<<<<<< HEAD
 import com.transitops.entity.VehicleStatus;
+=======
+import com.transitops.entity.status.VehicleStatus;
+>>>>>>> origin/dev-uat
 import lombok.Getter;
 import lombok.Setter;
 

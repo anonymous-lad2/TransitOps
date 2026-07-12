@@ -1,5 +1,9 @@
 package com.transitops.entity;
 
+<<<<<<< HEAD
+=======
+import com.transitops.entity.status.VehicleStatus;
+>>>>>>> origin/dev-uat
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

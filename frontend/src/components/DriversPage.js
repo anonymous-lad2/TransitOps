@@ -1,0 +1,373 @@
+import React, { useState } from 'react';
+import {
+  Plus, Search, Pencil, Trash2,
+  CheckCircle2, Clock, Ban, AlertCircle,
+  ChevronUp, ChevronDown, Phone, Mail, Car
+} from 'lucide-react';
+import { Button } from './ui/button';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
+import {
+  Table, TableHeader, TableBody, TableHead, TableRow, TableCell
+} from './ui/table';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter
+} from './ui/dialog';
+
+const STATUS_META = {
+  'On Duty':   { bg: 'bg-emerald-500/10', text: 'text-emerald-600 dark:text-emerald-400', icon: CheckCircle2 },
+  'Available': { bg: 'bg-sky-500/10',     text: 'text-sky-600 dark:text-sky-400',         icon: Clock        },
+  'Off Duty':  { bg: 'bg-muted',          text: 'text-muted-foreground',                  icon: Clock        },
+  'Suspended': { bg: 'bg-rose-500/10',    text: 'text-rose-600 dark:text-rose-400',       icon: Ban          },
+};
+
+const COLS = [
+  { key: 'id',               label: 'Driver ID'        },
+  { key: 'name',             label: 'Name'             },
+  { key: 'status',           label: 'Status'           },
+  { key: 'phone',            label: 'Phone'            },
+  { key: 'licenseNo',        label: 'License No.'      },
+  { key: 'licenseExpiry',    label: 'License Expiry'   },
+  { key: 'assignedVehicle',  label: 'Assigned Vehicle' },
+  { key: 'tripsCompleted',   label: 'Trips Done'       },
+  { key: 'region',           label: 'Region'           },
+  { key: 'joinDate',         label: 'Join Date'        },
+];
+
+const EMPTY_FORM = {
+  id: '', name: '', phone: '', email: '', licenseNo: '', licenseExpiry: '',
+  status: 'Available', assignedVehicle: '', tripsCompleted: 0, region: 'North', joinDate: ''
+};
+
+const inputCls  = 'w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all';
+const selectCls = `${inputCls} appearance-none cursor-pointer`;
+
+function Field({ label, children }) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+export default function DriversPage() {
+  const [drivers, setDrivers] = useState(() => {
+    const saved = localStorage.getItem('transitops_drivers');
+    return saved ? JSON.parse(saved) : []; // DEFAULT TO EMPTY ARRAY - NO MOCK DATA!
+  });
+
+  const saveDrivers = (data) => {
+    setDrivers(data);
+    localStorage.setItem('transitops_drivers', JSON.stringify(data));
+  };
+
+  const [search, setSearch]             = useState('');
+  const [filterStatus, setFilterStatus] = useState('All Statuses');
+  const [filterRegion, setFilterRegion] = useState('All Regions');
+  const [sortKey, setSortKey]           = useState('id');
+  const [sortAsc, setSortAsc]           = useState(true);
+
+  // Dialog State
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState('add'); // 'add' | 'edit'
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const toggleSort = (key) => {
+    if (sortKey === key) setSortAsc(a => !a);
+    else { setSortKey(key); setSortAsc(true); }
+  };
+
+  const filtered = drivers
+    .filter(d =>
+      (filterStatus === 'All Statuses' || d.status === filterStatus) &&
+      (filterRegion === 'All Regions'  || d.region === filterRegion) &&
+      [d.id, d.name, d.licenseNo].some(s => (s || '').toLowerCase().includes(search.toLowerCase()))
+    )
+    .sort((a, b) => {
+      const [va, vb] = [String(a[sortKey] ?? ''), String(b[sortKey] ?? '')];
+      return sortAsc ? va.localeCompare(vb, undefined, { numeric: true }) : vb.localeCompare(va, undefined, { numeric: true });
+    });
+
+  const openAddModal = () => {
+    setForm(EMPTY_FORM);
+    setModalMode('add');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (driver) => {
+    setForm(driver);
+    setModalMode('edit');
+    setModalOpen(true);
+  };
+
+  const setFormField = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (!form.id.trim() || !form.name.trim()) return;
+
+    let updated;
+    if (modalMode === 'add') {
+      updated = [...drivers, form];
+    } else {
+      updated = drivers.map(d => d.id === form.id ? form : d);
+    }
+    saveDrivers(updated);
+    setModalOpen(false);
+  };
+
+  const handleDelete = (id) => {
+    if (window.confirm(`Remove driver ${id}?`)) {
+      const updated = drivers.filter(d => d.id !== id);
+      saveDrivers(updated);
+    }
+  };
+
+  const counts = Object.fromEntries(
+    ['On Duty','Available','Off Duty','Suspended'].map(s => [s, drivers.filter(d => d.status === s).length])
+  );
+
+  const isExpiringSoon = (dateStr) => {
+    if (!dateStr) return false;
+    const diff = (new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24);
+    return diff >= 0 && diff <= 90;
+  };
+
+  return (
+    <>
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{modalMode === 'add' ? 'Add New Driver' : 'Edit Driver'}</DialogTitle>
+            <DialogDescription>
+              {modalMode === 'add' ? 'Register a new driver to the fleet dispatch registry.' : 'Update personal details and license information.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Driver ID *">
+                <input value={form.id} onChange={e => setFormField('id', e.target.value)} placeholder="e.g. DRV-013" className={`${inputCls} font-mono`} required disabled={modalMode === 'edit'} />
+              </Field>
+              <Field label="Full Name *">
+                <input value={form.name} onChange={e => setFormField('name', e.target.value)} placeholder="e.g. John Doe" className={inputCls} required />
+              </Field>
+              <Field label="Phone">
+                <input value={form.phone} onChange={e => setFormField('phone', e.target.value)} placeholder="+91 98000 00000" className={inputCls} />
+              </Field>
+              <Field label="Email">
+                <input type="email" value={form.email} onChange={e => setFormField('email', e.target.value)} placeholder="driver@company.in" className={inputCls} />
+              </Field>
+              <Field label="License No.">
+                <input value={form.licenseNo} onChange={e => setFormField('licenseNo', e.target.value)} placeholder="DL-YYYY-STXX-NNN" className={`${inputCls} font-mono`} />
+              </Field>
+              <Field label="License Expiry">
+                <input type="date" value={form.licenseExpiry} onChange={e => setFormField('licenseExpiry', e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Status">
+                <select value={form.status} onChange={e => setFormField('status', e.target.value)} className={selectCls}>
+                  {['Available','On Duty','Off Duty','Suspended'].map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </Field>
+              <Field label="Assigned Vehicle">
+                <input value={form.assignedVehicle} onChange={e => setFormField('assignedVehicle', e.target.value)} placeholder="e.g. VAN-01 or —" className={`${inputCls} font-mono`} />
+              </Field>
+              <Field label="Region">
+                <select value={form.region} onChange={e => setFormField('region', e.target.value)} className={selectCls}>
+                  {['North','South','East','West'].map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </Field>
+              <Field label="Join Date">
+                <input type="date" value={form.joinDate} onChange={e => setFormField('joinDate', e.target.value)} className={inputCls} />
+              </Field>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button type="submit" size="sm" className="h-8 text-xs">{modalMode === 'add' ? 'Add Driver' : 'Save Changes'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <div className="px-6 py-5 border-b border-border">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h2 className="text-base font-bold text-foreground leading-none">Drivers</h2>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                {drivers.length} registered · {counts['On Duty'] || 0} on duty · {counts['Available'] || 0} available
+              </p>
+            </div>
+            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={openAddModal}>
+              <Plus className="h-3.5 w-3.5" />
+              Add Driver
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2 mt-4 flex-wrap">
+            {Object.entries(counts).map(([status, count]) => {
+              const m = STATUS_META[status];
+              const Icon = m.icon;
+              const active = filterStatus === status;
+              return (
+                <button
+                  key={status}
+                  onClick={() => setFilterStatus(active ? 'All Statuses' : status)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-all ${m.bg} ${m.text} ${active ? 'ring-2 ring-current ring-offset-1 ring-offset-background' : 'opacity-70 hover:opacity-100'}`}
+                >
+                  <Icon className="h-3 w-3" />
+                  {status} <span className="font-bold ml-0.5">{count}</span>
+                </button>
+              );
+            })}
+            {filterStatus !== 'All Statuses' && (
+              <button onClick={() => setFilterStatus('All Statuses')} className="text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer ml-1">
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10 flex-wrap">
+          <div className="relative shrink-0">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+            <input
+              value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="Search name, ID or license..."
+              className="pl-8 pr-3 py-1.5 w-56 rounded-md border border-border bg-background text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
+            />
+          </div>
+          <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {['All Statuses','On Duty','Available','Off Duty','Suspended'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterRegion} onValueChange={setFilterRegion}>
+            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {['All Regions','North','South','East','West'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <span className="text-[11px] text-muted-foreground ml-auto tabular-nums">
+            {filtered.length} of {drivers.length}
+          </span>
+        </div>
+
+        <div className="p-6 overflow-hidden flex-1 flex flex-col">
+          <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col flex-1">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border shrink-0">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Driver Registry</h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{filtered.length} of {drivers.length} drivers</p>
+              </div>
+            </div>
+
+            <div className="overflow-auto flex-1">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/30 hover:bg-muted/30 sticky top-0 z-10">
+                    {COLS.map(({ key, label }) => (
+                      <TableHead
+                        key={key}
+                        className="whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors bg-card"
+                        onClick={() => toggleSort(key)}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          {label}
+                          {sortKey === key
+                            ? (sortAsc ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)
+                            : <ChevronDown className="h-3 w-3 opacity-20" />}
+                        </span>
+                      </TableHead>
+                    ))}
+                    <TableHead className="text-right bg-card">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+
+                <TableBody>
+                  {filtered.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">
+                        No data available
+                      </TableCell>
+                    </TableRow>
+                  ) : filtered.map(d => {
+                    const sm = STATUS_META[d.status] || { bg: 'bg-muted', text: 'text-muted-foreground', icon: Clock };
+                    const StatusIcon = sm.icon;
+                    const expiring = isExpiringSoon(d.licenseExpiry);
+                    return (
+                      <TableRow key={d.id} className="group">
+                        <TableCell className="font-mono font-semibold text-foreground whitespace-nowrap">{d.id}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-medium text-foreground whitespace-nowrap">{d.name}</span>
+                            <span className="text-[10px] text-muted-foreground mt-0.5">{d.email}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${sm.bg} ${sm.text}`}>
+                            <StatusIcon className="h-3 w-3" />
+                            {d.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-mono text-muted-foreground whitespace-nowrap text-xs">{d.phone}</TableCell>
+                        <TableCell className="font-mono text-muted-foreground whitespace-nowrap text-xs">{d.licenseNo}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`font-mono text-xs ${expiring ? 'text-amber-500 font-semibold' : 'text-muted-foreground'}`}>
+                              {d.licenseExpiry}
+                            </span>
+                            {expiring && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-500 font-semibold">
+                                <AlertCircle className="h-3 w-3" /> Expiring
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {d.assignedVehicle && d.assignedVehicle !== '—' ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-mono bg-primary/10 text-primary px-2 py-0.5 rounded-md">
+                              <Car className="h-3 w-3" />
+                              {d.assignedVehicle}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground text-xs">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-muted-foreground text-center tabular-nums">{d.tripsCompleted}</TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{d.region}</TableCell>
+                        <TableCell className="font-mono text-muted-foreground whitespace-nowrap text-xs">{d.joinDate}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => openEditModal(d)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(d.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="px-5 py-2.5 border-t border-border bg-muted/10 flex items-center justify-between shrink-0">
+              <span className="text-[11px] text-muted-foreground">
+                Showing {filtered.length} driver{filtered.length !== 1 ? 's' : ''}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                Scroll to see more ↓
+              </span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </>
+  );
+}

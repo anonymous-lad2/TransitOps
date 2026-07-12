@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import {
-  Plus, Search, Pencil, Trash2, X,
+  Plus, Search, Pencil, Trash2,
   CheckCircle2, Clock, Ban, AlertCircle,
   ChevronUp, ChevronDown, Phone, Mail, Car
 } from 'lucide-react';
 import { Button } from './ui/button';
-import {
-  Select, SelectTrigger, SelectValue, SelectContent, SelectItem
-} from './ui/select';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
 import {
   Table, TableHeader, TableBody, TableHead, TableRow, TableCell
 } from './ui/table';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter
+} from './ui/dialog';
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -57,88 +58,11 @@ const EMPTY_FORM = {
 const inputCls  = 'w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all';
 const selectCls = `${inputCls} appearance-none cursor-pointer`;
 
-// ─── Field helper ─────────────────────────────────────────────────────────────
-
 function Field({ label, children }) {
   return (
     <div className="space-y-1.5">
       <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block">{label}</label>
       {children}
-    </div>
-  );
-}
-
-// ─── Modal ────────────────────────────────────────────────────────────────────
-
-function DriverModal({ driver, onClose, onSave }) {
-  const [form, setForm] = useState(driver ?? EMPTY_FORM);
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!form.id.trim() || !form.name.trim()) return;
-    onSave(form);
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm">
-      <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border sticky top-0 bg-card z-10">
-          <div>
-            <p className="text-sm font-semibold text-foreground">{driver ? `Edit — ${driver.name}` : 'Add New Driver'}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">{driver ? 'Update driver details' : 'Register a driver to the fleet'}</p>
-          </div>
-          <button onClick={onClose} className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <form onSubmit={handleSubmit} className="px-6 py-5 space-y-5">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Driver ID *">
-              <input value={form.id} onChange={e => set('id', e.target.value)} placeholder="e.g. DRV-013" className={`${inputCls} font-mono`} required />
-            </Field>
-            <Field label="Full Name *">
-              <input value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. John Doe" className={inputCls} required />
-            </Field>
-            <Field label="Phone">
-              <input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+91 98000 00000" className={inputCls} />
-            </Field>
-            <Field label="Email">
-              <input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="driver@company.in" className={inputCls} />
-            </Field>
-            <Field label="License No.">
-              <input value={form.licenseNo} onChange={e => set('licenseNo', e.target.value)} placeholder="DL-YYYY-STXX-NNN" className={`${inputCls} font-mono`} />
-            </Field>
-            <Field label="License Expiry">
-              <input type="date" value={form.licenseExpiry} onChange={e => set('licenseExpiry', e.target.value)} className={inputCls} />
-            </Field>
-            <Field label="Status">
-              <select value={form.status} onChange={e => set('status', e.target.value)} className={selectCls}>
-                {['Available','On Duty','Off Duty','Suspended'].map(s => <option key={s}>{s}</option>)}
-              </select>
-            </Field>
-            <Field label="Assigned Vehicle">
-              <input value={form.assignedVehicle} onChange={e => set('assignedVehicle', e.target.value)} placeholder="e.g. VAN-01 or —" className={`${inputCls} font-mono`} />
-            </Field>
-            <Field label="Region">
-              <select value={form.region} onChange={e => set('region', e.target.value)} className={selectCls}>
-                {['North','South','East','West'].map(r => <option key={r}>{r}</option>)}
-              </select>
-            </Field>
-            <Field label="Join Date">
-              <input type="date" value={form.joinDate} onChange={e => set('joinDate', e.target.value)} className={inputCls} />
-            </Field>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-1 border-t border-border">
-            <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>Cancel</Button>
-            <Button type="submit" size="sm" className="h-8 text-xs">{driver ? 'Save Changes' : 'Add Driver'}</Button>
-          </div>
-        </form>
-      </div>
     </div>
   );
 }
@@ -152,7 +76,11 @@ export default function DriversPage() {
   const [filterRegion, setFilterRegion] = useState('All Regions');
   const [sortKey, setSortKey]           = useState('id');
   const [sortAsc, setSortAsc]           = useState(true);
-  const [modal, setModal]               = useState(null); // null | 'add' | driver obj
+
+  // Dialog State
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState('add'); // 'add' | 'edit'
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const toggleSort = (key) => {
     if (sortKey === key) setSortAsc(a => !a);
@@ -170,9 +98,30 @@ export default function DriversPage() {
       return sortAsc ? va.localeCompare(vb, undefined, { numeric: true }) : vb.localeCompare(va, undefined, { numeric: true });
     });
 
-  const handleSave = (form) => {
-    setDrivers(ds => modal === 'add' ? [...ds, form] : ds.map(d => d.id === modal.id ? form : d));
-    setModal(null);
+  const openAddModal = () => {
+    setForm(EMPTY_FORM);
+    setModalMode('add');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (driver) => {
+    setForm(driver);
+    setModalMode('edit');
+    setModalOpen(true);
+  };
+
+  const setFormField = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    if (!form.id.trim() || !form.name.trim()) return;
+
+    if (modalMode === 'add') {
+      setDrivers(ds => [...ds, form]);
+    } else {
+      setDrivers(ds => ds.map(d => d.id === form.id ? form : d));
+    }
+    setModalOpen(false);
   };
 
   const handleDelete = (id) =>
@@ -182,7 +131,6 @@ export default function DriversPage() {
     ['On Duty','Available','Off Duty','Suspended'].map(s => [s, drivers.filter(d => d.status === s).length])
   );
 
-  // License expiry warning: within 90 days
   const isExpiringSoon = (dateStr) => {
     if (!dateStr) return false;
     const diff = (new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24);
@@ -191,26 +139,73 @@ export default function DriversPage() {
 
   return (
     <>
-      {modal && (
-        <DriverModal
-          driver={modal === 'add' ? null : modal}
-          onClose={() => setModal(null)}
-          onSave={handleSave}
-        />
-      )}
+      {/* ─── Shadcn Dialog Modal ─── */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{modalMode === 'add' ? 'Add New Driver' : 'Edit Driver'}</DialogTitle>
+            <DialogDescription>
+              {modalMode === 'add' ? 'Register a new driver to the fleet dispatch registry.' : 'Update personal details and license information.'}
+            </DialogDescription>
+          </DialogHeader>
 
-      <div className="flex-1 flex flex-col min-w-0">
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Driver ID *">
+                <input value={form.id} onChange={e => setFormField('id', e.target.value)} placeholder="e.g. DRV-013" className={`${inputCls} font-mono`} required disabled={modalMode === 'edit'} />
+              </Field>
+              <Field label="Full Name *">
+                <input value={form.name} onChange={e => setFormField('name', e.target.value)} placeholder="e.g. John Doe" className={inputCls} required />
+              </Field>
+              <Field label="Phone">
+                <input value={form.phone} onChange={e => setFormField('phone', e.target.value)} placeholder="+91 98000 00000" className={inputCls} />
+              </Field>
+              <Field label="Email">
+                <input type="email" value={form.email} onChange={e => setFormField('email', e.target.value)} placeholder="driver@company.in" className={inputCls} />
+              </Field>
+              <Field label="License No.">
+                <input value={form.licenseNo} onChange={e => setFormField('licenseNo', e.target.value)} placeholder="DL-YYYY-STXX-NNN" className={`${inputCls} font-mono`} />
+              </Field>
+              <Field label="License Expiry">
+                <input type="date" value={form.licenseExpiry} onChange={e => setFormField('licenseExpiry', e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Status">
+                <select value={form.status} onChange={e => setFormField('status', e.target.value)} className={selectCls}>
+                  {['Available','On Duty','Off Duty','Suspended'].map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </Field>
+              <Field label="Assigned Vehicle">
+                <input value={form.assignedVehicle} onChange={e => setFormField('assignedVehicle', e.target.value)} placeholder="e.g. VAN-01 or —" className={`${inputCls} font-mono`} />
+              </Field>
+              <Field label="Region">
+                <select value={form.region} onChange={e => setFormField('region', e.target.value)} className={selectCls}>
+                  {['North','South','East','West'].map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </Field>
+              <Field label="Join Date">
+                <input type="date" value={form.joinDate} onChange={e => setFormField('joinDate', e.target.value)} className={inputCls} />
+              </Field>
+            </div>
 
-        {/* ── Page header ─── */}
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button type="submit" size="sm" className="h-8 text-xs">{modalMode === 'add' ? 'Add Driver' : 'Save Changes'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* ── Page header ── */}
         <div className="px-6 py-5 border-b border-border">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h2 className="text-base font-bold text-foreground leading-none">Drivers</h2>
               <p className="text-[11px] text-muted-foreground mt-1">
-                {drivers.length} registered · {counts['On Duty']} on duty · {counts['Available']} available
+                {drivers.length} registered · {counts['On Duty'] || 0} on duty · {counts['Available'] || 0} available
               </p>
             </div>
-            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => setModal('add')}>
+            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={openAddModal}>
               <Plus className="h-3.5 w-3.5" />
               Add Driver
             </Button>
@@ -241,7 +236,7 @@ export default function DriversPage() {
           </div>
         </div>
 
-        {/* ── Controls bar ─── */}
+        {/* ── Controls bar ── */}
         <div className="flex items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10 flex-wrap">
           <div className="relative shrink-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
@@ -251,45 +246,43 @@ export default function DriversPage() {
               className="pl-8 pr-3 py-1.5 w-56 rounded-md border border-border bg-background text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
             />
           </div>
-        <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {['All Statuses','On Duty','Available','Off Duty','Suspended'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={filterRegion} onValueChange={setFilterRegion}>
-          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {['All Regions','North','South','East','West'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-          </SelectContent>
-        </Select>
+          <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {['All Statuses','On Duty','Available','Off Duty','Suspended'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterRegion} onValueChange={setFilterRegion}>
+            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {['All Regions','North','South','East','West'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <span className="text-[11px] text-muted-foreground ml-auto tabular-nums">
             {filtered.length} of {drivers.length}
           </span>
         </div>
 
-        {/* ── Table card ─── */}
-        <div className="p-6">
-          <div className="bg-card border border-border rounded-xl overflow-hidden">
-
+        {/* ── Table card ── */}
+        <div className="p-6 overflow-hidden flex-1 flex flex-col">
+          <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col flex-1">
             {/* Card title */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border shrink-0">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Driver Registry</h3>
                 <p className="text-[11px] text-muted-foreground mt-0.5">{filtered.length} of {drivers.length} drivers</p>
               </div>
             </div>
 
-            {/* Fixed-height scrollable table — shows 10 rows then scrolls */}
-            <div className="overflow-auto" style={{ maxHeight: '520px' }}>
+            {/* Fixed-height scrollable table */}
+            <div className="overflow-auto flex-1">
               <Table>
                 <TableHeader>
-                  {/* Sticky header inside scroll area */}
                   <TableRow className="bg-muted/30 hover:bg-muted/30 sticky top-0 z-10">
                     {COLS.map(({ key, label }) => (
                       <TableHead
                         key={key}
-                        className="whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors bg-muted/30 backdrop-blur"
+                        className="whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors bg-card"
                         onClick={() => toggleSort(key)}
                       >
                         <span className="inline-flex items-center gap-1">
@@ -300,7 +293,7 @@ export default function DriversPage() {
                         </span>
                       </TableHead>
                     ))}
-                    <TableHead className="text-right bg-muted/30 backdrop-blur">Actions</TableHead>
+                    <TableHead className="text-right bg-card">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
 
@@ -359,7 +352,7 @@ export default function DriversPage() {
                         <TableCell className="font-mono text-muted-foreground whitespace-nowrap text-xs">{d.joinDate}</TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setModal(d)}>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => openEditModal(d)}>
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
                             <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(d.id)}>
@@ -375,7 +368,7 @@ export default function DriversPage() {
             </div>
 
             {/* Footer count */}
-            <div className="px-5 py-2.5 border-t border-border bg-muted/10 flex items-center justify-between">
+            <div className="px-5 py-2.5 border-t border-border bg-muted/10 flex items-center justify-between shrink-0">
               <span className="text-[11px] text-muted-foreground">
                 Showing {filtered.length} driver{filtered.length !== 1 ? 's' : ''}
               </span>

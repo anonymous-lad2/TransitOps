@@ -1,0 +1,84 @@
+endpoints:
+  health.check:
+    method: GET
+    path: /health
+    public: true
+
+  auth.login:
+    method: POST
+    path: /auth/login
+    public: true
+  auth.register:
+    method: POST
+    path: /auth/register
+    public: true
+  auth.verify-email:
+    method: POST
+    path: /auth/verify-email
+    public: true
+
+  users.list:
+    method: GET
+    path: /users
+    checkOrgId: false
+  users.get:
+    method: GET
+    path: /users/{id}
+    checkOrgId: false
+  users.create:
+    method: POST
+    path: /users
+    public: true
+    checkOrgId: false
+  users.update:
+    method: PUT
+    path: /users/{id}
+    checkOrgId: false
+  users.delete:
+    method: DELETE
+    path: /users/{id}
+    checkOrgId: false
+  users.add-to-org:
+    method: POST
+    path: /users/{id}/organizations
+
+  orgs.list:
+    method: GET
+    path: /organizations
+    checkOrgId: false
+  orgs.create:
+    method: POST
+    path: /organizations
+    checkOrgId: false
+  orgs.get:
+    method: GET
+    path: /organizations/{id}
+  orgs.update:
+    method: PUT
+    path: /organizations/{id}
+  orgs.delete:
+    method: DELETE
+    path: /organizations/{id}
+
+  swagger:
+    ui:
+      method: GET
+      path: /swagger-ui/**
+      public: true
+    api-docs:
+      method: GET
+      path: /v3/api-docs/**
+      public: true
+
+  members.list:
+    method: GET
+    path: /members
+  members.add:
+    method: POST
+    path: /members
+  members.update:
+    method: PATCH
+    path: /members/{id}
+  members.remove:
+    method: DELETE
+    path: /members/{id}

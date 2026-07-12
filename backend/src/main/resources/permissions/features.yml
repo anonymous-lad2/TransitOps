@@ -1,0 +1,11 @@
+features:
+  orgs:
+    levels:
+      viewer: [orgs.get, orgs.list]
+      editor: [orgs.get, orgs.list, orgs.update]
+      admin:  [orgs.get, orgs.list, orgs.create, orgs.update, orgs.delete]
+  members:
+    levels:
+      viewer: [members.list]
+      editor: [members.list, members.add, members.update, users.add-to-org]
+      admin:  [members.list, members.add, members.update, members.remove, users.add-to-org]

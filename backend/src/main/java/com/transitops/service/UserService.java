@@ -3,6 +3,7 @@ package com.transitops.service;
 import com.transitops.dao.UserDao;
 import com.transitops.dao.UserOrganizationDao;
 import com.transitops.dao.customQuery.UserJpaQueries;
+import com.transitops.dto.UserCreateDto;
 import com.transitops.dto.UserDto;
 import com.transitops.dto.UserListFilterDto;
 import com.transitops.entity.Organization;
@@ -41,23 +42,20 @@ public class UserService {
         return userJpaQueries.getList(filter, pageable).map(userMapper::toDto);
     }
 
-    public UserDto create(UserDto dto) {
-        if (!StringUtils.hasText(dto.getPassword())) {
-            throw new IllegalArgumentException("Password is required");
-        }
+    public UserDto create(UserCreateDto dto) {
         String email = dto.getEmail().trim().toLowerCase();
         if (userDao.existsByEmail(email)) {
             throw new ConflictException("Email already registered: " + email);
         }
 
-        dto.setEmail(email);
-        User entity = userMapper.toEntity(dto, passwordEncoder.encode(dto.getPassword()));
+        User entity = new User();
+        entity.setFirstName(dto.getFirstName().trim());
+        entity.setLastName(dto.getLastName().trim());
+        entity.setEmail(email);
+        entity.setPasswordHash(passwordEncoder.encode(dto.getPassword()));
+        entity.setEnabled(true);
+
         User saved = userDao.save(entity);
-
-        if (StringUtils.hasText(dto.getOrganizationId())) {
-            addMembership(saved, dto.getOrganizationId());
-        }
-
         return userMapper.toDto(findEntity(saved.getId()));
     }
 

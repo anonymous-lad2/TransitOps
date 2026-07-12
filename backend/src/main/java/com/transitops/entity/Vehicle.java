@@ -1,5 +1,6 @@
 package com.transitops.entity;
 
+import com.transitops.entity.status.VehicleStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

@@ -1,4 +1,4 @@
-package com.transitops.entity;
+package com.transitops.entity.status;
 
 public enum VehicleStatus {
     AVAILABLE,

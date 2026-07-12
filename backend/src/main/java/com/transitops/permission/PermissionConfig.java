@@ -169,6 +169,11 @@ public class PermissionConfig {
     }
 
     public boolean pathMatches(String template, String requestPath) {
+        if (template.endsWith("/**")) {
+            String prefix = template.substring(0, template.length() - 3);
+            return requestPath.startsWith(prefix);
+        }
+
         String[] templateParts = template.split("/");
         String[] requestParts = requestPath.split("/");
 

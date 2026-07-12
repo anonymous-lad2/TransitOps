@@ -3,9 +3,9 @@ spring:
     name: transitops
 
   datasource:
-    url: jdbc:mysql://localhost:3306/${MYSQL_DATABASE:transitops}
-    username: ${MYSQL_USER:transitops}
-    password: ${MYSQL_PASSWORD:transitops}
+    url: jdbc:mysql://localhost:3306/transitops
+    username: transitops
+    password: transitops
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:

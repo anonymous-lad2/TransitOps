@@ -59,6 +59,16 @@ endpoints:
     method: DELETE
     path: /organizations/{id}
 
+  swagger:
+    ui:
+      method: GET
+      path: /swagger-ui/**
+      public: true
+    api-docs:
+      method: GET
+      path: /v3/api-docs/**
+      public: true
+
   members.list:
     method: GET
     path: /members

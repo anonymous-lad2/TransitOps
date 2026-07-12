@@ -61,16 +61,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        String jwtUserId = claims.get("user_id", String.class);
-        String requestUserId = request.getParameter("user_id");
-
-        if (requestUserId == null || !requestUserId.equals(jwtUserId)) {
-            sendError(response, HttpServletResponse.SC_UNAUTHORIZED, "User not authorized with this token");
-            return;
-        }
+        setAuthentication(claims);
 
         if (permissionConfig.isNoOrgRequired(method, path)) {
-            setAuthentication(claims);
             filterChain.doFilter(request, response);
             return;
         }
@@ -95,7 +88,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        setAuthentication(claims);
         filterChain.doFilter(request, response);
     }
 

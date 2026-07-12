@@ -3,6 +3,9 @@ package com.transitops.service;
 import com.transitops.dao.UserDao;
 import com.transitops.dao.UserOrganizationDao;
 import com.transitops.dao.customQuery.UserJpaQueries;
+import com.transitops.dto.AuthLoginRequest;
+import com.transitops.dto.AuthRegisterRequest;
+import com.transitops.dto.AuthResponse;
 import com.transitops.dto.UserCreateDto;
 import com.transitops.dto.UserDto;
 import com.transitops.dto.UserListFilterDto;
@@ -12,13 +15,19 @@ import com.transitops.entity.UserOrganization;
 import com.transitops.exception.ConflictException;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.UserMapper;
+import com.transitops.permission.PermissionConfig;
+import com.transitops.security.JwtUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +40,10 @@ public class UserService {
     private final OrganizationService organizationService;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final PermissionConfig permissionConfig;
+
+    @Value("${jwt.secret}")
+    private String jwtSecret;
 
     @Transactional(readOnly = true)
     public UserDto get(String id) {
@@ -109,6 +122,41 @@ public class UserService {
         membership.setOrganization(organization);
         membership.setEnabled(true);
         userOrganizationDao.save(membership);
+    }
+
+    public AuthResponse register(AuthRegisterRequest request) {
+        UserCreateDto dto = new UserCreateDto();
+        dto.setFirstName(request.getFirstName().trim());
+        dto.setLastName(request.getLastName() != null ? request.getLastName().trim() : null);
+        dto.setEmail(request.getEmail().trim().toLowerCase());
+        dto.setPassword(request.getPassword());
+
+        UserDto user = create(dto);
+        String token = JwtUtils.generateToken(jwtSecret, user.getId(), false, Map.of());
+        return new AuthResponse(user, token);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse login(AuthLoginRequest request) {
+        User user = userDao.findByEmail(request.getEmail().trim().toLowerCase())
+                .orElseThrow(() -> new ResourceNotFoundException("Invalid credentials"));
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            throw new ResourceNotFoundException("Invalid credentials");
+        }
+
+        Map<String, Map<String, String>> orgPermissions = new LinkedHashMap<>();
+        for (UserOrganization membership : user.getMemberships()) {
+            Map<String, String> features = new LinkedHashMap<>();
+            String role = membership.getRole() != null ? membership.getRole() : "viewer";
+            for (String feature : permissionConfig.getFeatureNames()) {
+                features.put(feature, role);
+            }
+            orgPermissions.put(membership.getOrganization().getId(), features);
+        }
+
+        String token = JwtUtils.generateToken(jwtSecret, user.getId(), false, orgPermissions);
+        return new AuthResponse(userMapper.toDto(user), token);
     }
 
     public User findEntity(String id) {

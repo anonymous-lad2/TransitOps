@@ -11,6 +11,8 @@ public class UserOrganizationDto extends BaseDto {
     private String organizationId;
     private boolean enabled = true;
 
+    private String role;
+
     private String userEmail;
     private String userFullName;
     private String organizationName;

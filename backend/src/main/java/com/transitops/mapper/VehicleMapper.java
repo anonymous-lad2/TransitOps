@@ -2,11 +2,7 @@ package com.transitops.mapper;
 
 import com.transitops.dto.VehicleDto;
 import com.transitops.entity.Vehicle;
-<<<<<<< HEAD
-import com.transitops.entity.VehicleStatus;
-=======
 import com.transitops.entity.status.VehicleStatus;
->>>>>>> origin/dev-uat
 import java.math.BigDecimal;
 import org.springframework.stereotype.Component;
 

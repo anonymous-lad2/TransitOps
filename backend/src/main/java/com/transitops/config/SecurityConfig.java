@@ -30,7 +30,7 @@ public class SecurityConfig {
                                 "/api/users/**",
                                 "/api/vehicles/**",
                                 "/api/fuel-logs/**",
-                                "/api/expenses/**"
+                                "/api/expenses/**",
                                 "/api/drivers/**",
                                 "/api/trips/**",
                                 "/api/maintenance-logs/**"

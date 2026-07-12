@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import './tailwind.css';
+import './theme-transition.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 

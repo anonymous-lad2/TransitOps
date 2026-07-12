@@ -14,6 +14,7 @@ import {
 } from './ui/dialog';
 import { vehicleService } from '../services/vehicleService';
 import { useAppContext } from '../context/AppContext';
+import { Pagination, DEFAULT_PAGE_SIZE } from './ui/pagination';
 
 // ─── Mappings ──────────────────────────────────────────────────────────────────
 
@@ -81,6 +82,7 @@ export default function VehiclesPage() {
   const [filterStatus, setFilterStatus] = useState('All Statuses');
   const [sortKey, setSortKey]           = useState('registrationNumber');
   const [sortAsc, setSortAsc]           = useState(true);
+  const [page, setPage]                 = useState(0);
 
   // Modal Dialog states
   const [modalOpen, setModalOpen] = useState(false);
@@ -118,7 +120,8 @@ export default function VehiclesPage() {
       setLoading(true);
       setApiError(null);
       const params = {
-        size: 100,
+        page,
+        size: DEFAULT_PAGE_SIZE,
         sort: `${sortKey},${sortAsc ? 'asc' : 'desc'}`,
       };
       if (filterStatus !== 'All Statuses') params.status = filterStatus;
@@ -141,8 +144,12 @@ export default function VehiclesPage() {
   }, [currentOrg]);
 
   useEffect(() => {
+    setPage(0);
+  }, [filterType, filterStatus, debouncedSearch, sortKey, sortAsc, currentOrg]);
+
+  useEffect(() => {
     fetchVehicles();
-  }, [currentOrg, filterType, filterStatus, debouncedSearch, sortKey, sortAsc]);
+  }, [currentOrg, filterType, filterStatus, debouncedSearch, sortKey, sortAsc, page]);
 
   const toggleSort = (key) => {
     if (sortKey === key) setSortAsc((a) => !a);
@@ -473,6 +480,14 @@ export default function VehiclesPage() {
                   })}
                 </TableBody>
               </Table>
+              <div className="px-5 border-t border-border">
+                <Pagination
+                  page={page}
+                  pageSize={DEFAULT_PAGE_SIZE}
+                  totalElements={totalMatched}
+                  onPageChange={setPage}
+                />
+              </div>
             </div>
           )}
         </div>

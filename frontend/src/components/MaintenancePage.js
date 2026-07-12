@@ -9,6 +9,7 @@ import {
 import { vehicleService } from '../services/vehicleService';
 import { maintenanceLogService } from '../services/maintenanceLogService';
 import { useAppContext } from '../context/AppContext';
+import { Pagination, DEFAULT_PAGE_SIZE } from './ui/pagination';
 
 const SERVICE_TYPES = [
   'Oil Change', 'Tyre Replace', 'Engine Repair', 'Brake Service',
@@ -36,6 +37,8 @@ export default function MaintenancePage() {
   const [apiError, setApiError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
   const [statusCounts, setStatusCounts] = useState({ OPEN: 0, CLOSED: 0 });
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -61,11 +64,12 @@ export default function MaintenancePage() {
     try {
       setLoading(true);
       setApiError(null);
-      const params = { size: 100 };
+      const params = { page, size: DEFAULT_PAGE_SIZE };
       if (filterStatus !== 'All') params.status = filterStatus;
       if (debouncedSearch) params.search = debouncedSearch;
       const mRes = await maintenanceLogService.list(currentOrg.id, params);
       setLogs(mRes.data || []);
+      setTotal(mRes.paging?.totalElements ?? (mRes.data || []).length);
     } catch (err) {
       console.error('Failed to load maintenance:', err);
       setApiError(err.message || 'Failed to load maintenance logs.');
@@ -99,8 +103,12 @@ export default function MaintenancePage() {
   }, [currentOrg]);
 
   useEffect(() => {
-    fetchLogs();
+    setPage(0);
   }, [currentOrg, filterStatus, debouncedSearch]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [currentOrg, filterStatus, debouncedSearch, page]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -337,17 +345,25 @@ export default function MaintenancePage() {
                 </TableBody>
               </Table>
             </div>
-            <div className="px-5 py-2.5 border-t border-border bg-muted/10 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-4">
-                {Object.entries(counts).map(([s, c]) => (
-                  <span key={s} className={`text-[11px] font-semibold ${STATUS_META[s].text}`}>
-                    {c} {STATUS_META[s].label}
-                  </span>
-                ))}
+            <div className="px-5 border-t border-border bg-muted/10 shrink-0">
+              <div className="flex items-center justify-between gap-3 pt-2">
+                <div className="flex items-center gap-4">
+                  {Object.entries(counts).map(([s, c]) => (
+                    <span key={s} className={`text-[11px] font-semibold ${STATUS_META[s].text}`}>
+                      {c} {STATUS_META[s].label}
+                    </span>
+                  ))}
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  Page total: ₹{logs.reduce((a, l) => a + Number(l.cost || 0), 0).toLocaleString('en-IN')}
+                </span>
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                Total: ₹{logs.reduce((a, l) => a + Number(l.cost || 0), 0).toLocaleString('en-IN')}
-              </span>
+              <Pagination
+                page={page}
+                pageSize={DEFAULT_PAGE_SIZE}
+                totalElements={total}
+                onPageChange={setPage}
+              />
             </div>
           </div>
         </div>

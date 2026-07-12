@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Fuel, IndianRupee, Plus, Landmark, RefreshCw, AlertTriangle
+  Fuel, Plus, Landmark, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
@@ -14,6 +14,7 @@ import { vehicleService } from '../services/vehicleService';
 import { fuelLogService } from '../services/fuelLogService';
 import { expenseService } from '../services/expenseService';
 import { useAppContext } from '../context/AppContext';
+import { Pagination, DEFAULT_PAGE_SIZE } from './ui/pagination';
 
 const EXPENSE_TYPES = ['TOLL', 'PARKING', 'MAINTENANCE', 'REPAIR', 'INSURANCE', 'FINE', 'OTHER'];
 
@@ -40,20 +41,45 @@ export default function FuelExpensesPage() {
   const [expModalOpen, setExpModalOpen] = useState(false);
   const [fuelForm, setFuelForm] = useState({ vehicleId: '', date: '', liters: '', cost: '' });
   const [expForm, setExpForm] = useState({ vehicleId: '', expenseType: 'TOLL', amount: '', date: '', description: '' });
+  const [fuelPage, setFuelPage] = useState(0);
+  const [fuelTotal, setFuelTotal] = useState(0);
+  const [expensePage, setExpensePage] = useState(0);
+  const [expenseTotal, setExpenseTotal] = useState(0);
+  const [totalFuelCost, setTotalFuelCost] = useState(0);
+  const [totalExpenseCost, setTotalExpenseCost] = useState(0);
+
+  const loadVehiclesAndTotals = async () => {
+    if (!currentOrg) return;
+    const [vRes, fAll, eAll] = await Promise.all([
+      vehicleService.list(currentOrg.id, { size: 100 }),
+      fuelLogService.list(currentOrg.id, { size: 100 }),
+      expenseService.list(currentOrg.id, { size: 100 }),
+    ]);
+    setVehicles(vRes.data || []);
+    setTotalFuelCost((fAll.data || []).reduce((sum, item) => sum + Number(item.totalCost || 0), 0));
+    setTotalExpenseCost((eAll.data || []).reduce((sum, item) => sum + Number(item.amount || 0), 0));
+  };
+
+  const loadFuel = async () => {
+    if (!currentOrg) return;
+    const fRes = await fuelLogService.list(currentOrg.id, { page: fuelPage, size: DEFAULT_PAGE_SIZE });
+    setFuelLogs(fRes.data || []);
+    setFuelTotal(fRes.paging?.totalElements ?? (fRes.data || []).length);
+  };
+
+  const loadExpenses = async () => {
+    if (!currentOrg) return;
+    const eRes = await expenseService.list(currentOrg.id, { page: expensePage, size: DEFAULT_PAGE_SIZE });
+    setExpenses(eRes.data || []);
+    setExpenseTotal(eRes.paging?.totalElements ?? (eRes.data || []).length);
+  };
 
   const loadData = async () => {
     if (!currentOrg) return;
     try {
       setLoading(true);
       setApiError(null);
-      const [vRes, fRes, eRes] = await Promise.all([
-        vehicleService.list(currentOrg.id),
-        fuelLogService.list(currentOrg.id),
-        expenseService.list(currentOrg.id),
-      ]);
-      setVehicles(vRes.data || []);
-      setFuelLogs(fRes.data || []);
-      setExpenses(eRes.data || []);
+      await Promise.all([loadVehiclesAndTotals(), loadFuel(), loadExpenses()]);
     } catch (err) {
       console.error('Failed to load fuel/expenses:', err);
       setApiError(err.message || 'Failed to load data.');
@@ -63,8 +89,27 @@ export default function FuelExpensesPage() {
   };
 
   useEffect(() => {
-    loadData();
+    setFuelPage(0);
+    setExpensePage(0);
   }, [currentOrg]);
+
+  useEffect(() => {
+    if (!currentOrg) return;
+    loadVehiclesAndTotals().catch(() => {});
+  }, [currentOrg]);
+
+  useEffect(() => {
+    if (!currentOrg) return;
+    setLoading(true);
+    loadFuel()
+      .catch((err) => setApiError(err.message || 'Failed to load fuel logs.'))
+      .finally(() => setLoading(false));
+  }, [currentOrg, fuelPage]);
+
+  useEffect(() => {
+    if (!currentOrg) return;
+    loadExpenses().catch((err) => setApiError(err.message || 'Failed to load expenses.'));
+  }, [currentOrg, expensePage]);
 
   const vehicleLabel = (id) => {
     const v = vehicles.find((x) => x.id === id);
@@ -77,7 +122,7 @@ export default function FuelExpensesPage() {
     const liters = parseFloat(fuelForm.liters);
     const totalCost = parseFloat(fuelForm.cost);
     try {
-      const res = await fuelLogService.create({
+      await fuelLogService.create({
         organizationId: currentOrg.id,
         createdByUserId: currentUser?.id || null,
         vehicleId: fuelForm.vehicleId,
@@ -86,9 +131,10 @@ export default function FuelExpensesPage() {
         costPerLiter: liters > 0 ? totalCost / liters : null,
         fuelDate: fuelForm.date,
       });
-      setFuelLogs((prev) => [res.data, ...prev]);
       setFuelForm({ vehicleId: '', date: '', liters: '', cost: '' });
       setFuelModalOpen(false);
+      setFuelPage(0);
+      await Promise.all([loadFuel(), loadVehiclesAndTotals()]);
     } catch (err) {
       setApiError(err.message || 'Failed to log fuel.');
     }
@@ -98,7 +144,7 @@ export default function FuelExpensesPage() {
     e.preventDefault();
     if (!currentOrg || !expForm.amount || !expForm.date) return;
     try {
-      const res = await expenseService.create({
+      await expenseService.create({
         organizationId: currentOrg.id,
         createdByUserId: currentUser?.id || null,
         vehicleId: expForm.vehicleId || null,
@@ -107,24 +153,28 @@ export default function FuelExpensesPage() {
         description: expForm.description || null,
         expenseDate: expForm.date,
       });
-      setExpenses((prev) => [res.data, ...prev]);
       setExpForm({ vehicleId: '', expenseType: 'TOLL', amount: '', date: '', description: '' });
       setExpModalOpen(false);
+      setExpensePage(0);
+      await Promise.all([loadExpenses(), loadVehiclesAndTotals()]);
     } catch (err) {
       setApiError(err.message || 'Failed to add expense.');
     }
   };
 
-  const totalFuelCost = fuelLogs.reduce((sum, item) => sum + Number(item.totalCost || 0), 0);
-  const totalExpenseCost = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const totalOperationalCost = totalFuelCost + totalExpenseCost;
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 overflow-y-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="w-full shrink-0 p-6 space-y-6 pb-8">
+      <div className="flex items-center justify-between shrink-0">
         <div>
           <h2 className="text-base font-bold text-foreground">Fuel & Expenses</h2>
-          <p className="text-[11px] text-muted-foreground mt-1">API-backed fuel logs and expense records</p>
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Operational cost ₹{totalOperationalCost.toLocaleString('en-IN')}
+            <span className="text-muted-foreground/80">
+              {' '}· Fuel ₹{totalFuelCost.toLocaleString('en-IN')} · Expenses ₹{totalExpenseCost.toLocaleString('en-IN')}
+            </span>
+          </p>
         </div>
         <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={loadData} disabled={loading}>
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -219,13 +269,15 @@ export default function FuelExpensesPage() {
         </DialogContent>
       </Dialog>
 
-      <div className="bg-card border border-border rounded-xl overflow-hidden">
+      <div className="bg-card border border-border rounded-xl overflow-hidden shrink-0">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
           <div className="flex items-center gap-2">
             <Fuel className="h-4.5 w-4.5 text-primary shrink-0" />
             <div>
               <h3 className="text-sm font-semibold text-foreground">Fuel Logs</h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">{fuelLogs.length} records from API</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {fuelTotal} records · Total ₹{totalFuelCost.toLocaleString('en-IN')}
+              </p>
             </div>
           </div>
           <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => setFuelModalOpen(true)} disabled={!currentOrg}>
@@ -259,15 +311,25 @@ export default function FuelExpensesPage() {
             ))}
           </TableBody>
         </Table>
+        <div className="px-5 border-t border-border">
+          <Pagination
+            page={fuelPage}
+            pageSize={DEFAULT_PAGE_SIZE}
+            totalElements={fuelTotal}
+            onPageChange={setFuelPage}
+          />
+        </div>
       </div>
 
-      <div className="bg-card border border-border rounded-xl overflow-hidden">
+      <div className="bg-card border border-border rounded-xl overflow-hidden shrink-0">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
           <div className="flex items-center gap-2">
             <Landmark className="h-4.5 w-4.5 text-primary shrink-0" />
             <div>
               <h3 className="text-sm font-semibold text-foreground">Expenses</h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">{expenses.length} records from API</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {expenseTotal} records · Total ₹{totalExpenseCost.toLocaleString('en-IN')}
+              </p>
             </div>
           </div>
           <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => setExpModalOpen(true)} disabled={!currentOrg}>
@@ -303,18 +365,13 @@ export default function FuelExpensesPage() {
             ))}
           </TableBody>
         </Table>
-      </div>
-
-      <div className="bg-primary/5 border border-primary/20 rounded-xl p-5 flex items-center justify-between">
-        <div className="space-y-1">
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Total Operational Cost</p>
-          <p className="text-[10px] text-muted-foreground">
-            Fuel ₹{totalFuelCost.toLocaleString('en-IN')} + Expenses ₹{totalExpenseCost.toLocaleString('en-IN')}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-primary font-bold text-2xl tracking-tight">
-          <IndianRupee className="h-6 w-6" />
-          <span>{totalOperationalCost.toLocaleString('en-IN')}</span>
+        <div className="px-5 border-t border-border">
+          <Pagination
+            page={expensePage}
+            pageSize={DEFAULT_PAGE_SIZE}
+            totalElements={expenseTotal}
+            onPageChange={setExpensePage}
+          />
         </div>
       </div>
     </div>

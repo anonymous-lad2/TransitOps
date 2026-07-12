@@ -31,7 +31,25 @@ export function AppProvider({ children }) {
       }
 
       const res = await organizationService.list({ size: 100 });
-      const orgs = res.data || [];
+      let orgs = res.data || [];
+
+      // Only show orgs the signed-in user belongs to (backend also enforces this)
+      let user = null;
+      try {
+        user = savedUser ? JSON.parse(savedUser) : null;
+      } catch (_) {
+        user = null;
+      }
+      const membershipOrgIds = (user?.memberships || [])
+        .filter((m) => m.enabled !== false)
+        .map((m) => m.organizationId)
+        .filter(Boolean);
+      if (membershipOrgIds.length > 0) {
+        orgs = orgs.filter((o) => membershipOrgIds.includes(o.id));
+      } else if (user) {
+        orgs = [];
+      }
+
       setOrganizations(orgs);
 
       const savedOrgId = localStorage.getItem(ORG_KEY);
@@ -39,15 +57,8 @@ export function AppProvider({ children }) {
       if (found) {
         setCurrentOrg(found);
       } else if (orgs.length > 0) {
-        let preferred = orgs[0];
-        try {
-          const user = savedUser ? JSON.parse(savedUser) : null;
-          const membershipOrgIds = (user?.memberships || []).map((m) => m.organizationId);
-          const matched = orgs.find((o) => membershipOrgIds.includes(o.id));
-          if (matched) preferred = matched;
-        } catch (_) {
-          /* ignore */
-        }
+        const preferred =
+          orgs.find((o) => membershipOrgIds.includes(o.id)) || orgs[0];
         setCurrentOrg(preferred);
         localStorage.setItem(ORG_KEY, preferred.id);
       } else {

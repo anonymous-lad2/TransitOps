@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Routes, Route, NavLink, useNavigate, Navigate } from 'react-router-dom';
 import {
   LayoutDashboard, Truck, Users, MapPin, Wrench, Fuel, BarChart3, Settings,
@@ -64,6 +64,9 @@ function Dashboard() {
   const [drivers, setDrivers] = useState([]);
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [filterType, setFilterType] = useState('All');
+  const [filterStatus, setFilterStatus] = useState('All');
+  const [filterRegion, setFilterRegion] = useState('All');
 
   useEffect(() => {
     const load = async () => {
@@ -71,9 +74,9 @@ function Dashboard() {
       try {
         setLoading(true);
         const [vRes, dRes, tRes] = await Promise.all([
-          vehicleService.list(currentOrg.id),
-          driverService.list(currentOrg.id),
-          tripService.list(currentOrg.id),
+          vehicleService.list(currentOrg.id, { size: 100 }),
+          driverService.list(currentOrg.id, { size: 100 }),
+          tripService.list(currentOrg.id, { size: 100 }),
         ]);
         setVehicles(vRes.data || []);
         setDrivers(dRes.data || []);
@@ -87,17 +90,28 @@ function Dashboard() {
     load();
   }, [currentOrg]);
 
-  const available = vehicles.filter((v) => v.status === 'AVAILABLE').length;
-  const inShop = vehicles.filter((v) => v.status === 'IN_SHOP').length;
-  const onTripVehicles = vehicles.filter((v) => v.status === 'ON_TRIP').length;
-  const retired = vehicles.filter((v) => v.status === 'RETIRED').length;
-  const activeTrips = trips.filter((t) => t.status === 'DISPATCHED').length;
-  const pendingTrips = trips.filter((t) => t.status === 'DRAFT').length;
+  const regions = [...new Set(vehicles.map((v) => v.region).filter(Boolean))].sort();
+  const types = [...new Set(vehicles.map((v) => v.type).filter(Boolean))].sort();
+
+  const filteredVehicles = vehicles.filter((v) =>
+    (filterType === 'All' || v.type === filterType) &&
+    (filterStatus === 'All' || v.status === filterStatus) &&
+    (filterRegion === 'All' || v.region === filterRegion)
+  );
+  const filteredVehicleIds = new Set(filteredVehicles.map((v) => v.id));
+  const filteredTrips = trips.filter((t) => !t.vehicleId || filteredVehicleIds.has(t.vehicleId));
+
+  const available = filteredVehicles.filter((v) => v.status === 'AVAILABLE').length;
+  const inShop = filteredVehicles.filter((v) => v.status === 'IN_SHOP').length;
+  const onTripVehicles = filteredVehicles.filter((v) => v.status === 'ON_TRIP').length;
+  const retired = filteredVehicles.filter((v) => v.status === 'RETIRED').length;
+  const activeTrips = filteredTrips.filter((t) => t.status === 'DISPATCHED').length;
+  const pendingTrips = filteredTrips.filter((t) => t.status === 'DRAFT').length;
   const driversOnDuty = drivers.filter((d) => d.status === 'ON_TRIP' || d.status === 'AVAILABLE').length;
-  const utilization = vehicles.length > 0 ? Math.round((onTripVehicles / vehicles.length) * 100) : 0;
+  const utilization = filteredVehicles.length > 0 ? Math.round((onTripVehicles / filteredVehicles.length) * 100) : 0;
 
   const kpis = [
-    { label: 'Active Vehicles', value: String(vehicles.length), sub: 'in organization', icon: Truck, color: 'text-sky-500', bg: 'bg-sky-500/10' },
+    { label: 'Active Vehicles', value: String(filteredVehicles.length), sub: 'in filter scope', icon: Truck, color: 'text-sky-500', bg: 'bg-sky-500/10' },
     { label: 'Available', value: String(available), sub: 'ready to deploy', icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
     { label: 'In Maintenance', value: String(inShop), sub: 'in shop', icon: Wrench, color: 'text-amber-500', bg: 'bg-amber-500/10' },
     { label: 'Active Trips', value: String(activeTrips), sub: 'dispatched', icon: Activity, color: 'text-primary', bg: 'bg-primary/10' },
@@ -106,7 +120,7 @@ function Dashboard() {
     { label: 'Fleet Utilization', value: `${utilization}%`, sub: 'on trip share', icon: Gauge, color: 'text-rose-500', bg: 'bg-rose-500/10' },
   ];
 
-  const total = vehicles.length || 1;
+  const total = filteredVehicles.length || 1;
   const fleetBreakdown = [
     { label: 'Available', count: available, pct: Math.round((available / total) * 100), color: 'bg-emerald-500', light: 'text-emerald-500' },
     { label: 'On Trip', count: onTripVehicles, pct: Math.round((onTripVehicles / total) * 100), color: 'bg-primary', light: 'text-primary' },
@@ -114,10 +128,41 @@ function Dashboard() {
     { label: 'Retired', count: retired, pct: Math.round((retired / total) * 100), color: 'bg-rose-500', light: 'text-rose-500' },
   ];
 
-  const recentTrips = trips.slice(0, 8);
+  const recentTrips = filteredTrips.slice(0, 8);
 
   return (
     <main className="flex-1 overflow-y-auto p-6 space-y-5">
+      <div className="flex flex-row items-center gap-2.5 flex-wrap">
+        <Select value={filterType} onValueChange={setFilterType} className="shrink-0">
+          <SelectTrigger className="w-36"><SelectValue placeholder="Type" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="All">All Types</SelectItem>
+            {types.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={filterStatus} onValueChange={setFilterStatus} className="shrink-0">
+          <SelectTrigger className="w-36"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="All">All Statuses</SelectItem>
+            {['AVAILABLE', 'ON_TRIP', 'IN_SHOP', 'RETIRED'].map((s) => (
+              <SelectItem key={s} value={s}>{s.replace('_', ' ')}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filterRegion} onValueChange={setFilterRegion} className="shrink-0">
+          <SelectTrigger className="w-36"><SelectValue placeholder="Region" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="All">All Regions</SelectItem>
+            {regions.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {(filterType !== 'All' || filterStatus !== 'All' || filterRegion !== 'All') && (
+          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => { setFilterType('All'); setFilterStatus('All'); setFilterRegion('All'); }}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
         {kpis.map(({ label, value, sub, icon: Icon, color, bg }) => (
           <div key={label} className="bg-card border border-border rounded-xl p-4 space-y-2.5 hover:shadow-sm hover:border-border/80 transition-all">
@@ -138,7 +183,7 @@ function Dashboard() {
       <div className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-6 flex-wrap">
         <div className="shrink-0">
           <p className="text-xs font-semibold text-foreground">Fleet Breakdown</p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">{vehicles.length} vehicles total</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">{filteredVehicles.length} vehicles in scope</p>
         </div>
         <div className="flex h-2 flex-1 min-w-[160px] rounded-full overflow-hidden gap-0.5">
           {fleetBreakdown.filter((s) => s.count > 0).map((s) => (
@@ -227,7 +272,7 @@ function ComingSoon({ title }) {
 
 // ─── Shell layout (sidebar + header) ─────────────────────────────────────────
 
-function Shell({ darkMode, setDarkMode, onLogout }) {
+function Shell({ darkMode, onToggleTheme, onLogout }) {
   const { currentOrg, organizations, selectOrg, currentUser, currentRole } = useAppContext();
   const visibleNav = sidebarItems.filter((item) => canAccessPath(currentRole, item.path));
   const displayName = currentUser
@@ -241,10 +286,10 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
     .toUpperCase();
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-screen overflow-hidden">
 
-      {/* Sidebar */}
-      <aside className="w-56 shrink-0 hidden md:flex flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
+      {/* Sidebar — pinned to viewport; only nav list scrolls if needed */}
+      <aside className="w-56 shrink-0 hidden md:flex flex-col h-full bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
         
         {/* Brand with Org Selector */}
         <div className="px-5 py-3 border-b border-sidebar-border shrink-0 space-y-2">
@@ -267,7 +312,7 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
           )}
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto min-h-0">
           {visibleNav.map(({ name, path, icon: Icon }) => (
             <NavLink
               key={path}
@@ -303,8 +348,8 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
       </aside>
 
       {/* Main area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 shrink-0 border-b border-border bg-card/50 backdrop-blur sticky top-0 z-20 flex items-center justify-between px-6">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <header className="h-14 shrink-0 border-b border-border bg-card/50 backdrop-blur z-20 flex items-center justify-between px-6">
           <div>
             <h1 className="text-sm font-semibold text-foreground leading-none">
               {currentOrg ? currentOrg.name : 'TransitOps'}
@@ -316,7 +361,7 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
               <input placeholder="Search..." className="pl-8 pr-3 py-1.5 w-44 rounded-md border border-border bg-muted/30 text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all" />
             </div>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-border shrink-0" onClick={() => setDarkMode(d => !d)} id="theme-toggle-btn">
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border shrink-0" onClick={onToggleTheme} id="theme-toggle-btn">
               {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-indigo-400" />}
             </Button>
             <div className="flex items-center gap-2 pl-2.5 border-l border-border">
@@ -332,8 +377,8 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
           </div>
         </header>
 
-        {/* Page content rendered here by router */}
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        {/* Page content — this region scrolls; sidebar stays fixed */}
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
           <Routes>
             <Route path="/"            element={<RoleGate path="/"><Dashboard /></RoleGate>} />
             <Route path="/fleet"       element={<RoleGate path="/fleet"><VehiclesPage /></RoleGate>} />
@@ -365,6 +410,7 @@ export default function App() {
     } catch (_) { /* ignore */ }
     return true;
   });
+  const themeAnimTimer = useRef(null);
   const [pendingPassword, setPendingPassword] = useState('');
   const navigate = useNavigate();
 
@@ -385,12 +431,45 @@ export default function App() {
     }
   }, [currentUser, currentOrg]);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
+  const persistTheme = (nextDark) => {
     try {
-      localStorage.setItem('transitops_theme', darkMode ? 'dark' : 'light');
+      localStorage.setItem('transitops_theme', nextDark ? 'dark' : 'light');
     } catch (_) { /* ignore */ }
-  }, [darkMode]);
+  };
+
+  const applyDomTheme = (nextDark) => {
+    document.documentElement.classList.toggle('dark', nextDark);
+    persistTheme(nextDark);
+  };
+
+  const toggleTheme = () => {
+    const nextDark = !darkMode;
+    const root = document.documentElement;
+
+    if (themeAnimTimer.current) {
+      window.clearTimeout(themeAnimTimer.current);
+      themeAnimTimer.current = null;
+    }
+
+    const commit = () => {
+      applyDomTheme(nextDark);
+      setDarkMode(nextDark);
+    };
+
+    // Smooth both directions when supported (avoids one-frame flicker)
+    if (typeof document.startViewTransition === 'function') {
+      document.startViewTransition(commit);
+      return;
+    }
+
+    // Fallback: enable transitions, then flip class in the same turn
+    root.classList.add('theme-anim');
+    commit();
+    themeAnimTimer.current = window.setTimeout(() => {
+      root.classList.remove('theme-anim');
+      themeAnimTimer.current = null;
+    }, 360);
+  };
 
   const handleLoginSubmit = async ({ email, password }) => {
     try {
@@ -503,10 +582,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors duration-300">
+    <div className="h-screen overflow-hidden bg-background text-foreground">
       <Shell
         darkMode={darkMode}
-        setDarkMode={setDarkMode}
+        onToggleTheme={toggleTheme}
         onLogout={() => { logout(); navigate('/'); }}
       />
     </div>

@@ -12,13 +12,16 @@ import com.transitops.entity.User;
 import com.transitops.entity.UserOrganization;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.OrganizationMapper;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +41,12 @@ public class OrganizationService {
 
     @Transactional(readOnly = true)
     public Page<OrganizationDto> getList(OrganizationListFilterDto filter, Pageable pageable) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof String userId) || !StringUtils.hasText(userId)) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+        // Users only see organizations they belong to (not every org in the system)
+        filter.setMemberUserId(userId);
         return organizationJpaQueries.getList(filter, pageable).map(organizationMapper::toDto);
     }
 

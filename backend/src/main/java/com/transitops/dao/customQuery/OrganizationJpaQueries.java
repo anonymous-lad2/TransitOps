@@ -2,6 +2,7 @@ package com.transitops.dao.customQuery;
 
 import com.transitops.dto.OrganizationListFilterDto;
 import com.transitops.entity.Organization;
+import com.transitops.entity.UserOrganization;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -9,6 +10,7 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,7 +42,7 @@ public class OrganizationJpaQueries {
         CriteriaQuery<Organization> cq = cb.createQuery(Organization.class);
         Root<Organization> root = cq.from(Organization.class);
 
-        cq.select(root).where(FilterUtil.andAll(cb, buildPredicates(cb, root, filter)));
+        cq.select(root).where(FilterUtil.andAll(cb, buildPredicates(cb, cq, root, filter)));
         cq.orderBy(QueryUtils.toOrders(pageable.getSort(), root, cb));
 
         TypedQuery<Organization> typedQuery = entityManager.createQuery(cq);
@@ -53,12 +55,13 @@ public class OrganizationJpaQueries {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Long> cq = cb.createQuery(Long.class);
         Root<Organization> root = cq.from(Organization.class);
-        cq.select(cb.count(root)).where(FilterUtil.andAll(cb, buildPredicates(cb, root, filter)));
+        cq.select(cb.count(root)).where(FilterUtil.andAll(cb, buildPredicates(cb, cq, root, filter)));
         return entityManager.createQuery(cq);
     }
 
     private List<Predicate> buildPredicates(
             CriteriaBuilder cb,
+            CriteriaQuery<?> cq,
             Root<Organization> root,
             OrganizationListFilterDto filter
     ) {
@@ -80,6 +83,16 @@ public class OrganizationJpaQueries {
         predicates.addAll(FilterUtil.createSearchCriteria(
                 cb, root, filter.getSearch(), "name", "country", "mobileNumber", "timezone"
         ));
+
+        if (StringUtils.hasText(filter.getMemberUserId())) {
+            Subquery<String> membershipIds = cq.subquery(String.class);
+            Root<UserOrganization> membership = membershipIds.from(UserOrganization.class);
+            membershipIds.select(membership.get("organization").get("id")).where(
+                    cb.equal(membership.get("user").get("id"), filter.getMemberUserId().trim()),
+                    cb.isTrue(membership.get("enabled"))
+            );
+            predicates.add(root.get("id").in(membershipIds));
+        }
 
         return predicates;
     }

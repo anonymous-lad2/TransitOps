@@ -9,6 +9,7 @@ import { vehicleService } from '../services/vehicleService';
 import { driverService } from '../services/driverService';
 import { tripService } from '../services/tripService';
 import { useAppContext } from '../context/AppContext';
+import { Pagination, DEFAULT_PAGE_SIZE } from './ui/pagination';
 
 const STATUS_FLOW = ['DRAFT', 'DISPATCHED', 'COMPLETED', 'CANCELLED'];
 
@@ -25,6 +26,8 @@ export default function TripsPage() {
   const [apiVehicles, setApiVehicles] = useState([]);
   const [apiDrivers, setApiDrivers] = useState([]);
   const [trips, setTrips] = useState([]);
+  const [page, setPage] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
 
@@ -35,6 +38,10 @@ export default function TripsPage() {
   const [cargoWeight, setCargoWeight] = useState('');
   const [distance, setDistance] = useState('');
   const [activeStep, setActiveStep] = useState('DRAFT');
+  const [completeTrip, setCompleteTrip] = useState(null);
+  const [endOdometer, setEndOdometer] = useState('');
+  const [fuelConsumed, setFuelConsumed] = useState('');
+  const [revenue, setRevenue] = useState('');
 
   const loadVehicles = async () => {
     if (!currentOrg) return;
@@ -43,20 +50,26 @@ export default function TripsPage() {
         vehicleService.list(currentOrg.id, { status: 'AVAILABLE', size: 100 }),
         driverService.list(currentOrg.id, { status: 'AVAILABLE', size: 100 }),
       ]);
+      const today = new Date().toISOString().slice(0, 10);
       setApiVehicles(vRes.data || []);
-      setApiDrivers(dRes.data || []);
+      setApiDrivers((dRes.data || []).filter((d) => !d.licenseExpiryDate || d.licenseExpiryDate >= today));
     } catch (err) {
       console.error('Failed to load dispatch options:', err);
     }
   };
 
-  const loadTrips = async (status = activeStep) => {
+  const loadTrips = async (status = activeStep, pageOverride = page) => {
     if (!currentOrg) return;
     try {
       setLoading(true);
       setApiError(null);
-      const tRes = await tripService.list(currentOrg.id, { status, size: 100 });
+      const tRes = await tripService.list(currentOrg.id, {
+        status,
+        page: pageOverride,
+        size: DEFAULT_PAGE_SIZE,
+      });
       setTrips(tRes.data || []);
+      setTotalElements(tRes.paging?.totalElements ?? (tRes.data || []).length);
     } catch (err) {
       console.error('Failed to load trips data:', err);
       setApiError(err.message || 'Failed to load trips.');
@@ -74,8 +87,12 @@ export default function TripsPage() {
   }, [currentOrg]);
 
   useEffect(() => {
-    loadTrips();
+    setPage(0);
   }, [currentOrg, activeStep]);
+
+  useEffect(() => {
+    loadTrips();
+  }, [currentOrg, activeStep, page]);
 
   const availableVehicles = apiVehicles;
   const availableDrivers = apiDrivers;
@@ -86,7 +103,7 @@ export default function TripsPage() {
   const isBlocked = maxCap !== null && cargoNum > maxCap;
   const exceededBy = isBlocked ? (cargoNum - maxCap).toFixed(1) : 0;
 
-  const handleCreateTrip = async (e) => {
+  const handleCreateTrip = async (e, status = 'DRAFT') => {
     e.preventDefault();
     if (!currentOrg || isBlocked || !source || !destination || !selectedVehicleId || !selectedDriverId || !cargoWeight) return;
 
@@ -99,59 +116,57 @@ export default function TripsPage() {
       driverId: selectedDriverId,
       cargoWeight: parseFloat(cargoWeight),
       plannedDistance: distance ? parseFloat(distance) : null,
-      status: 'DISPATCHED',
+      status,
     };
 
     try {
       setApiError(null);
       await tripService.create(payload);
-      if (selectedVehicleObj) {
-        await vehicleService.update(selectedVehicleId, { ...selectedVehicleObj, status: 'ON_TRIP' });
-      }
-      const driver = apiDrivers.find((d) => d.id === selectedDriverId);
-      if (driver) {
-        await driverService.update(selectedDriverId, { ...driver, status: 'ON_TRIP' });
-      }
       setSource('');
       setDestination('');
       setSelectedVehicleId('');
       setSelectedDriverId('');
       setCargoWeight('');
       setDistance('');
-      setActiveStep('DISPATCHED');
-      await loadVehicles();
+      setPage(0);
+      setActiveStep(status);
+      await Promise.all([loadVehicles(), loadTrips(status, 0)]);
     } catch (err) {
       console.error('Create trip failed:', err);
       setApiError(err.message || 'Failed to create trip.');
     }
   };
 
-  const handleStatusChange = async (trip, newStatus) => {
+  const handleStatusChange = async (trip, newStatus, extras = {}) => {
     if (!currentOrg) return;
     try {
+      setApiError(null);
       await tripService.update(trip.id, {
         ...trip,
+        organizationId: currentOrg.id,
         status: newStatus,
+        ...extras,
       });
-
-      if (newStatus === 'COMPLETED' || newStatus === 'CANCELLED') {
-        // Reload available pools; vehicle/driver may be freed on backend or still need local status update
-        const vehicle = apiVehicles.find((v) => v.id === trip.vehicleId)
-          || (await vehicleService.getById(trip.vehicleId, currentOrg.id).then((r) => r.data).catch(() => null));
-        if (vehicle) {
-          await vehicleService.update(trip.vehicleId, { ...vehicle, status: 'AVAILABLE' });
-        }
-        const driver = apiDrivers.find((d) => d.id === trip.driverId)
-          || (await driverService.getById(trip.driverId, currentOrg.id).then((r) => r.data).catch(() => null));
-        if (driver) {
-          await driverService.update(trip.driverId, { ...driver, status: 'AVAILABLE' });
-        }
-      }
+      setPage(0);
       setActiveStep(newStatus);
-      await Promise.all([loadTrips(newStatus), loadVehicles()]);
+      setCompleteTrip(null);
+      setEndOdometer('');
+      setFuelConsumed('');
+      setRevenue('');
+      await Promise.all([loadTrips(newStatus, 0), loadVehicles()]);
     } catch (err) {
       setApiError(err.message || 'Failed to update trip status.');
     }
+  };
+
+  const submitComplete = async (e) => {
+    e.preventDefault();
+    if (!completeTrip) return;
+    await handleStatusChange(completeTrip, 'COMPLETED', {
+      endOdometer: endOdometer ? parseFloat(endOdometer) : null,
+      fuelConsumed: fuelConsumed ? parseFloat(fuelConsumed) : null,
+      revenue: revenue ? parseFloat(revenue) : completeTrip.revenue || 0,
+    });
   };
 
   return (
@@ -201,7 +216,7 @@ export default function TripsPage() {
               </div>
             </div>
 
-            <form onSubmit={handleCreateTrip} className="p-5 space-y-4">
+            <form onSubmit={(e) => handleCreateTrip(e, 'DISPATCHED')} className="p-5 space-y-4">
               <p className="text-xs font-bold text-foreground uppercase tracking-wide border-b border-border/60 pb-1">Create Trip</p>
               <div className="space-y-3">
                 <div className="space-y-1">
@@ -290,9 +305,24 @@ export default function TripsPage() {
                 </div>
               )}
 
-              <Button type="submit" disabled={isBlocked || !source || !destination || !selectedVehicleId || !selectedDriverId || !cargoWeight || !currentOrg} className="w-full h-9 text-xs">
-                Dispatch
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBlocked || !source || !destination || !selectedVehicleId || !selectedDriverId || !cargoWeight || !currentOrg}
+                  className="flex-1 h-9 text-xs"
+                  onClick={(e) => handleCreateTrip(e, 'DRAFT')}
+                >
+                  Save Draft
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isBlocked || !source || !destination || !selectedVehicleId || !selectedDriverId || !cargoWeight || !currentOrg}
+                  className="flex-1 h-9 text-xs"
+                >
+                  Dispatch
+                </Button>
+              </div>
             </form>
           </div>
         </div>
@@ -301,7 +331,9 @@ export default function TripsPage() {
           <div className="bg-card border border-border rounded-xl overflow-hidden flex flex-col h-full min-h-[400px]">
             <div className="px-5 py-4 border-b border-border shrink-0">
               <h3 className="text-sm font-semibold text-foreground">Live Board</h3>
-              <p className="text-[11px] text-muted-foreground mt-0.5">{trips.length} {STATUS_LABEL[activeStep]?.toLowerCase() || ''} trips</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {totalElements} {STATUS_LABEL[activeStep]?.toLowerCase() || ''} trips
+              </p>
             </div>
             <div className="flex-1 p-5 space-y-3.5 overflow-y-auto">
               {loading ? (
@@ -354,7 +386,12 @@ export default function TripsPage() {
                           </Button>
                         )}
                         {trip.status === 'DISPATCHED' && (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-500" onClick={() => handleStatusChange(trip, 'COMPLETED')} title="Complete">
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-500" onClick={() => {
+                            setCompleteTrip(trip);
+                            setEndOdometer(trip.startOdometer ? String(Number(trip.startOdometer) + Number(trip.plannedDistance || 0)) : '');
+                            setFuelConsumed(trip.fuelConsumed != null ? String(trip.fuelConsumed) : '');
+                            setRevenue(trip.revenue != null ? String(trip.revenue) : '5000');
+                          }} title="Complete">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                           </Button>
                         )}
@@ -369,9 +406,44 @@ export default function TripsPage() {
                 ))
               )}
             </div>
+            <div className="px-5 border-t border-border shrink-0">
+              <Pagination
+                page={page}
+                pageSize={DEFAULT_PAGE_SIZE}
+                totalElements={totalElements}
+                onPageChange={setPage}
+              />
+            </div>
           </div>
         </div>
       </div>
+
+      {completeTrip && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={submitComplete} className="bg-card border border-border rounded-xl p-5 w-full max-w-md space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold">Complete Trip</h3>
+            <p className="text-[11px] text-muted-foreground">
+              {completeTrip.source} → {completeTrip.destination}
+            </p>
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold uppercase text-muted-foreground">End odometer (km)</label>
+              <input type="number" step="0.1" value={endOdometer} onChange={(e) => setEndOdometer(e.target.value)} className="w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs" required />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold uppercase text-muted-foreground">Fuel consumed (L)</label>
+              <input type="number" step="0.01" value={fuelConsumed} onChange={(e) => setFuelConsumed(e.target.value)} className="w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold uppercase text-muted-foreground">Revenue (₹)</label>
+              <input type="number" step="0.01" value={revenue} onChange={(e) => setRevenue(e.target.value)} className="w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs" />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs flex-1" onClick={() => setCompleteTrip(null)}>Cancel</Button>
+              <Button type="submit" size="sm" className="h-8 text-xs flex-1">Mark Completed</Button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

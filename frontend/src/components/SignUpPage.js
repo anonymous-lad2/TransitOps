@@ -16,6 +16,7 @@ export default function SignUpPage({ onSignUpSubmit, onNavigateToLogin }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState({});
 
   const validate = () => {
@@ -189,14 +190,22 @@ export default function SignUpPage({ onSignUpSubmit, onNavigateToLogin }) {
               </span>
               <input
                 id="signup-confirm-password"
-                type="password"
+                type={showConfirmPassword ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
-                className={`w-full pl-10 pr-3.5 py-2 rounded-lg border bg-background text-sm text-foreground placeholder-muted-foreground transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-ring ${
+                className={`w-full pl-10 pr-10 py-2 rounded-lg border bg-background text-sm text-foreground placeholder-muted-foreground transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-ring ${
                   errors.confirmPassword ? 'border-destructive focus:ring-destructive/30' : 'border-border focus:border-primary/50'
                 }`}
               />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-muted-foreground hover:text-foreground focus:outline-none transition-colors cursor-pointer"
+                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              >
+                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
             {errors.confirmPassword && (
               <p className="text-[11px] text-destructive font-medium flex items-center mt-1">

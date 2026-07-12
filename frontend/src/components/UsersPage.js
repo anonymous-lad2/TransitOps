@@ -11,6 +11,7 @@ import {
 import { useAppContext } from '../context/AppContext';
 import { userService } from '../services/userService';
 import { ROLES, roleLabel, normalizeRole } from '../lib/rbac';
+import { Pagination, DEFAULT_PAGE_SIZE } from './ui/pagination';
 
 const inputCls = 'w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
 
@@ -19,6 +20,8 @@ export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
     firstName: '',
@@ -35,8 +38,13 @@ export default function UsersPage() {
     try {
       setLoading(true);
       setApiError(null);
-      const res = await userService.list({ organizationId: currentOrg.id });
+      const res = await userService.list({
+        organizationId: currentOrg.id,
+        page,
+        size: DEFAULT_PAGE_SIZE,
+      });
       setUsers(res.data || []);
+      setTotal(res.paging?.totalElements ?? (res.data || []).length);
     } catch (err) {
       setApiError(err.message || 'Failed to load users.');
     } finally {
@@ -45,8 +53,12 @@ export default function UsersPage() {
   };
 
   useEffect(() => {
-    loadUsers();
+    setPage(0);
   }, [currentOrg]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [currentOrg, page]);
 
   const membershipRole = (user) => {
     const m = (user.memberships || []).find((x) => x.organizationId === currentOrg?.id);
@@ -220,6 +232,14 @@ export default function UsersPage() {
               )}
             </TableBody>
           </Table>
+          <div className="px-4 border-t border-border">
+            <Pagination
+              page={page}
+              pageSize={DEFAULT_PAGE_SIZE}
+              totalElements={total}
+              onPageChange={setPage}
+            />
+          </div>
         </div>
         <p className="text-[11px] text-muted-foreground mt-3">
           Role limits which pages appear in the sidebar. Admins see all pages including Users & Settings.

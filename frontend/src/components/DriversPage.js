@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Plus, Search, Pencil, Trash2,
-  CheckCircle2, Clock, Ban, AlertCircle,
+  CheckCircle2, Clock, Ban,
   ChevronUp, ChevronDown, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -14,6 +14,7 @@ import {
 } from './ui/dialog';
 import { driverService } from '../services/driverService';
 import { useAppContext } from '../context/AppContext';
+import { Pagination, DEFAULT_PAGE_SIZE } from './ui/pagination';
 
 const STATUS_META = {
   AVAILABLE: { bg: 'bg-sky-500/10', text: 'text-sky-600 dark:text-sky-400', icon: Clock, label: 'Available' },
@@ -67,6 +68,7 @@ export default function DriversPage() {
   const [filterStatus, setFilterStatus] = useState('All Statuses');
   const [sortKey, setSortKey] = useState('name');
   const [sortAsc, setSortAsc] = useState(true);
+  const [page, setPage] = useState(0);
   const [totalMatched, setTotalMatched] = useState(0);
   const [driverTotal, setDriverTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState({
@@ -103,7 +105,8 @@ export default function DriversPage() {
       setLoading(true);
       setApiError(null);
       const params = {
-        size: 100,
+        page,
+        size: DEFAULT_PAGE_SIZE,
         sort: `${sortKey},${sortAsc ? 'asc' : 'desc'}`,
       };
       if (filterStatus !== 'All Statuses') params.status = filterStatus;
@@ -124,8 +127,12 @@ export default function DriversPage() {
   }, [currentOrg]);
 
   useEffect(() => {
+    setPage(0);
+  }, [filterStatus, debouncedSearch, sortKey, sortAsc, currentOrg]);
+
+  useEffect(() => {
     fetchDrivers();
-  }, [currentOrg, filterStatus, debouncedSearch, sortKey, sortAsc]);
+  }, [currentOrg, filterStatus, debouncedSearch, sortKey, sortAsc, page]);
 
   const toggleSort = (key) => {
     if (sortKey === key) setSortAsc((a) => !a);
@@ -221,10 +228,16 @@ export default function DriversPage() {
 
   const counts = statusCounts;
 
-  const isExpiringSoon = (dateStr) => {
-    if (!dateStr) return false;
-    const diff = (new Date(dateStr) - new Date()) / (1000 * 60 * 60 * 24);
-    return diff >= 0 && diff <= 90;
+  const getLicenseExpiryState = (dateStr) => {
+    if (!dateStr) return 'none';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const expiry = new Date(dateStr);
+    expiry.setHours(0, 0, 0, 0);
+    const diffDays = (expiry - today) / (1000 * 60 * 60 * 24);
+    if (diffDays < 0) return 'expired';
+    if (diffDays <= 90) return 'expiring';
+    return 'valid';
   };
 
   return (
@@ -380,7 +393,7 @@ export default function DriversPage() {
                     drivers.map((d) => {
                       const sm = STATUS_META[d.status] || STATUS_META.AVAILABLE;
                       const StatusIcon = sm.icon;
-                      const expiring = isExpiringSoon(d.licenseExpiryDate);
+                      const expiryState = getLicenseExpiryState(d.licenseExpiryDate);
                       return (
                         <TableRow key={d.id} className="group">
                           <TableCell className="font-medium text-foreground whitespace-nowrap">{d.name}</TableCell>
@@ -394,12 +407,25 @@ export default function DriversPage() {
                           <TableCell className="font-mono text-muted-foreground text-xs">{d.licenseNumber}</TableCell>
                           <TableCell className="text-xs text-muted-foreground">{d.licenseCategory}</TableCell>
                           <TableCell className="whitespace-nowrap">
-                            <span className={`font-mono text-xs ${expiring ? 'text-amber-500 font-semibold' : 'text-muted-foreground'}`}>
-                              {d.licenseExpiryDate || '—'}
-                            </span>
-                            {expiring && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-500 font-semibold ml-1">
-                                <AlertCircle className="h-3 w-3" /> Expiring
+                            {expiryState === 'expired' ? (
+                              <span
+                                className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-red-600 dark:text-red-400"
+                                title="Expired"
+                              >
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" aria-hidden />
+                                {d.licenseExpiryDate}
+                              </span>
+                            ) : expiryState === 'expiring' ? (
+                              <span
+                                className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-amber-600 dark:text-amber-400"
+                                title="Expiring soon"
+                              >
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+                                {d.licenseExpiryDate}
+                              </span>
+                            ) : (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {d.licenseExpiryDate || '—'}
                               </span>
                             )}
                           </TableCell>
@@ -420,6 +446,14 @@ export default function DriversPage() {
                   )}
                 </TableBody>
               </Table>
+            </div>
+            <div className="px-5 border-t border-border shrink-0">
+              <Pagination
+                page={page}
+                pageSize={DEFAULT_PAGE_SIZE}
+                totalElements={totalMatched}
+                onPageChange={setPage}
+              />
             </div>
           </div>
         </div>

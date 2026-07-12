@@ -28,25 +28,15 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        // JwtAuthenticationFilter enforces public vs protected routes from permissions/endpoints.yml.
+        // Spring Security must not call anyRequest() before other matchers, and only once at the end.
         http
                 .csrf(csrf -> csrf.disable())
+                .httpBasic(basic -> basic.disable())
+                .formLogin(form -> form.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll()
-                        .requestMatchers(
-                                "/api/health",
-                                "/api/organizations/**",
-                                "/api/users/**",
-                                "/api/vehicles/**",
-                                "/api/fuel-logs/**",
-                                "/api/expenses/**",
-                                "/api/drivers/**",
-                                "/api/trips/**",
-                                "/api/maintenance-logs/**"
-                        ).permitAll()
-                        .anyRequest().authenticated()
-                );
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
 
         return http.build();
     }

@@ -15,6 +15,7 @@ public class PermissionConfig {
     private static final Logger log = LoggerFactory.getLogger(PermissionConfig.class);
 
     public static final String API_PREFIX = "/api/v1";
+    public static final String API_PREFIX_LEGACY = "/api";
 
     private final Map<String, Map<String, List<String>>> features = new LinkedHashMap<>();
     private final Map<String, EndpointInfo> endpoints = new LinkedHashMap<>();
@@ -190,6 +191,9 @@ public class PermissionConfig {
     private String stripPrefix(String path) {
         if (path.startsWith(API_PREFIX)) {
             return path.substring(API_PREFIX.length());
+        }
+        if (path.startsWith(API_PREFIX_LEGACY)) {
+            return path.substring(API_PREFIX_LEGACY.length());
         }
         return path;
     }

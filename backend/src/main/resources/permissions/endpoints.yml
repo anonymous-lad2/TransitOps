@@ -28,6 +28,7 @@ endpoints:
   users.create:
     method: POST
     path: /users
+    public: true
     checkOrgId: false
   users.update:
     method: PUT

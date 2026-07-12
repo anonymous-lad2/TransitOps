@@ -23,4 +23,10 @@ public class OrganizationDto extends BaseDto {
 
     @Size(max = 20)
     private String mobileNumber;
+
+    @Size(max = 8)
+    private String currency = "INR";
+
+    @Size(max = 8)
+    private String distanceUnit = "km";
 }

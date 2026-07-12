@@ -4,6 +4,7 @@ import com.transitops.api.ApiResponse;
 import com.transitops.api.ApiResponses;
 import com.transitops.dto.OrganizationDto;
 import com.transitops.dto.OrganizationListFilterDto;
+import com.transitops.dto.OrganizationSettingsDto;
 import com.transitops.service.OrganizationService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -55,6 +56,19 @@ public class OrganizationController {
             @Valid @RequestBody OrganizationDto dto
     ) {
         return ApiResponses.ok(organizationService.update(id, dto));
+    }
+
+    @GetMapping("/{id}/settings")
+    public ResponseEntity<ApiResponse<OrganizationSettingsDto>> getSettings(@PathVariable String id) {
+        return ApiResponses.ok(organizationService.getSettings(id));
+    }
+
+    @PutMapping("/{id}/settings")
+    public ResponseEntity<ApiResponse<OrganizationSettingsDto>> updateSettings(
+            @PathVariable String id,
+            @Valid @RequestBody OrganizationSettingsDto dto
+    ) {
+        return ApiResponses.ok(organizationService.updateSettings(id, dto));
     }
 
     @DeleteMapping("/{id}")

@@ -8,7 +8,7 @@ import com.transitops.dto.MaintenanceLogListFilterDto;
 import com.transitops.entity.MaintenanceLog;
 import com.transitops.entity.MaintenanceStatus;
 import com.transitops.entity.Vehicle;
-import com.transitops.entity.VehicleStatus;
+import com.transitops.entity.status.VehicleStatus;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.MaintenanceLogMapper;
 import java.time.LocalDate;

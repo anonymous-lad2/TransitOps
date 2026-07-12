@@ -5,10 +5,11 @@ import com.transitops.dao.customQuery.VehicleJpaQueries;
 import com.transitops.dto.VehicleDto;
 import com.transitops.dto.VehicleListFilterDto;
 import com.transitops.entity.Vehicle;
-import com.transitops.entity.VehicleStatus;
+import com.transitops.entity.status.VehicleStatus;
 import com.transitops.exception.DuplicateRegistrationException;
 import com.transitops.exception.ResourceNotFoundException;
 import com.transitops.mapper.VehicleMapper;
+import java.math.BigDecimal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -79,5 +80,17 @@ public class VehicleService {
     public Vehicle findEntity(String id, String organizationId) {
         return vehicleDao.findByIdAndOrganizationId(id, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found: " + id));
+    }
+
+    public void updateOdometerIfHigher(String vehicleId, String organizationId, BigDecimal odometerReading) {
+        if (odometerReading == null) {
+            return;
+        }
+        Vehicle vehicle = findEntity(vehicleId, organizationId);
+        BigDecimal current = vehicle.getOdometer() != null ? vehicle.getOdometer() : BigDecimal.ZERO;
+        if (odometerReading.compareTo(current) > 0) {
+            vehicle.setOdometer(odometerReading);
+            vehicleDao.save(vehicle);
+        }
     }
 }

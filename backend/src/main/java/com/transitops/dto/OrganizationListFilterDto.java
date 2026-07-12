@@ -13,4 +13,7 @@ public class OrganizationListFilterDto extends BaseFilterDto {
     private String timezone;
     private String country;
     private String mobileNumber;
+
+    /** When set, only organizations the user is an enabled member of are returned. */
+    private String memberUserId;
 }

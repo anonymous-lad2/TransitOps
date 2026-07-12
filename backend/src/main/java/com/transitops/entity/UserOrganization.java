@@ -32,4 +32,7 @@ public class UserOrganization extends BaseEntity {
 
     @Column(nullable = false)
     private boolean enabled = true;
+
+    @Column(nullable = false, length = 50)
+    private String role = "viewer";
 }

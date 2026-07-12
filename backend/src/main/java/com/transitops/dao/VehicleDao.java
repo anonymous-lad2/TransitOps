@@ -1,7 +1,7 @@
 package com.transitops.dao;
 
 import com.transitops.entity.Vehicle;
-import com.transitops.entity.VehicleStatus;
+import com.transitops.entity.status.VehicleStatus;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;

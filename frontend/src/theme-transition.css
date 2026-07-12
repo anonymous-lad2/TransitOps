@@ -1,0 +1,49 @@
+/* Smooth theme switching (paired with .theme-anim on <html>) */
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Cross-fade when View Transitions API is available */
+@supports (view-transition-name: root) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.32s;
+    animation-timing-function: ease;
+  }
+}
+
+/*
+ * Fallback: animate paint properties only while .theme-anim is on.
+ * Skip SVG/icon paths so the sun/moon swap doesn't flicker mid-tween.
+ */
+html.theme-anim,
+html.theme-anim body,
+html.theme-anim #root,
+html.theme-anim #root *:not(svg):not(svg *):not(img):not(canvas) {
+  transition:
+    background-color 0.32s ease,
+    color 0.32s ease,
+    border-color 0.32s ease,
+    outline-color 0.32s ease,
+    box-shadow 0.32s ease,
+    fill 0.32s ease,
+    stroke 0.32s ease !important;
+}
+
+html.theme-anim svg,
+html.theme-anim svg * {
+  transition: none !important;
+}
+
+body,
+#root {
+  min-height: 100vh;
+  height: 100%;
+  margin: 0;
+  background-color: var(--background);
+  color: var(--foreground);
+}

@@ -353,8 +353,19 @@ async function createOrg() {
       })
     });
     if (res.ok) {
+      const data = await res.json();
+      const org = data.data;
       closeCreateOrgModal();
       document.getElementById('newOrgName').value = '';
+      if (currentUser && org) {
+        currentUser.memberships = currentUser.memberships || [];
+        currentUser.memberships.push({
+          organizationId: org.id,
+          organizationName: org.name,
+          role: 'admin'
+        });
+        localStorage.setItem('user', JSON.stringify(currentUser));
+      }
       loadOrgs();
     } else {
       const data = await res.json();

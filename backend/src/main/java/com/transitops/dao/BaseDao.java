@@ -1,21 +1,22 @@
 package com.transitops.dao;
 
-import com.transitops.entity.BaseEntity;
+import com.transitops.entity.OrgScopedEntity;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.NoRepositoryBean;
 
+/**
+ * Tenant-aware repository helpers for {@link OrgScopedEntity} subclasses.
+ */
 @NoRepositoryBean
-public interface BaseDao<T extends BaseEntity, ID> extends JpaRepository<T, ID> {
+public interface BaseDao<T extends OrgScopedEntity, ID> extends JpaRepository<T, ID> {
 
-    List<T> findByOrgId(Long orgId);
+    List<T> findByOrganizationId(String organizationId);
 
-    Optional<T> findByIdAndOrgId(ID id, Long orgId);
+    Optional<T> findByIdAndOrganizationId(ID id, String organizationId);
 
-    List<T> findByUserId(Long userId);
+    List<T> findByOrganizationIdAndCreatedByUserId(String organizationId, String createdByUserId);
 
-    List<T> findByOrgIdAndUserId(Long orgId, Long userId);
-
-    void deleteByIdAndOrgId(ID id, Long orgId);
+    void deleteByIdAndOrganizationId(ID id, String organizationId);
 }

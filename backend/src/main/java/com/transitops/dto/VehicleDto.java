@@ -1,6 +1,10 @@
 package com.transitops.dto;
 
+<<<<<<< HEAD
+import com.transitops.entity.VehicleStatus;
+=======
 import com.transitops.entity.status.VehicleStatus;
+>>>>>>> origin/dev-uat
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

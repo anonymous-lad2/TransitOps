@@ -31,6 +31,9 @@ public class SecurityConfig {
                                 "/api/vehicles/**",
                                 "/api/fuel-logs/**",
                                 "/api/expenses/**"
+                                "/api/drivers/**",
+                                "/api/trips/**",
+                                "/api/maintenance-logs/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 );

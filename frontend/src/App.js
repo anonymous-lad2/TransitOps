@@ -1,25 +1,352 @@
-import logo from './logo.svg';
-import './App.css';
+import React, { useState, useEffect } from 'react';
+import { Routes, Route, NavLink, useNavigate, Navigate } from 'react-router-dom';
+import {
+  LayoutDashboard, Truck, Users, MapPin, Wrench, Fuel, BarChart3, Settings,
+  Search, LogOut, Sun, Moon, Bell, ChevronRight, CircleDot,
+  CheckCircle2, Clock, Activity, Gauge
+} from 'lucide-react';
+import LoginPage from './components/LoginPage';
+import SignUpPage from './components/SignUpPage';
+import VehiclesPage from './components/VehiclesPage';
+import DriversPage from './components/DriversPage';
+import MaintenancePage from './components/MaintenancePage';
+import { Button } from './components/ui/button';
+import {
+  Select, SelectTrigger, SelectValue, SelectContent, SelectItem
+} from './components/ui/select';
+import {
+  Table, TableHeader, TableBody, TableHead, TableRow, TableCell
+} from './components/ui/table';
 
-function App() {
+// ─── Static Data ──────────────────────────────────────────────────────────────
+
+const sidebarItems = [
+  { name: 'Dashboard',       path: '/',            icon: LayoutDashboard },
+  { name: 'Fleet',           path: '/fleet',       icon: Truck           },
+  { name: 'Drivers',         path: '/drivers',     icon: Users           },
+  { name: 'Trips',           path: '/trips',       icon: MapPin          },
+  { name: 'Maintenance',     path: '/maintenance', icon: Wrench          },
+  { name: 'Fuel & Expenses', path: '/fuel',        icon: Fuel            },
+  { name: 'Analytics',       path: '/analytics',   icon: BarChart3       },
+  { name: 'Settings',        path: '/settings',    icon: Settings        },
+];
+
+const kpis = [
+  { label: 'Active Vehicles',   value: '53',  sub: 'of 100 total',   icon: Truck,        color: 'text-sky-500',     bg: 'bg-sky-500/10'     },
+  { label: 'Available',         value: '42',  sub: 'ready to deploy', icon: CheckCircle2, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+  { label: 'In Maintenance',    value: '5',   sub: 'in shop',         icon: Wrench,       color: 'text-amber-500',   bg: 'bg-amber-500/10'   },
+  { label: 'Active Trips',      value: '18',  sub: 'en route',        icon: Activity,     color: 'text-primary',     bg: 'bg-primary/10'     },
+  { label: 'Pending Trips',     value: '9',   sub: 'queued',          icon: Clock,        color: 'text-violet-500',  bg: 'bg-violet-500/10'  },
+  { label: 'Drivers on Duty',   value: '26',  sub: 'of 40 staff',     icon: Users,        color: 'text-cyan-500',    bg: 'bg-cyan-500/10'    },
+  { label: 'Fleet Utilization', value: '81%', sub: 'avg load',        icon: Gauge,        color: 'text-rose-500',    bg: 'bg-rose-500/10'    },
+];
+
+const recentTrips = [
+  { id: 'TR-001', vehicle: 'VAN-05',  driver: 'Alex R.',  route: 'Depot A → Site 12',   cargo: '450 kg', status: 'On Trip',    eta: '45 min'   },
+  { id: 'TR-002', vehicle: 'TRK-12',  driver: 'John M.',  route: 'Depot B → Site 07',   cargo: '800 kg', status: 'Completed',  eta: '—'        },
+  { id: 'TR-003', vehicle: 'MINI-08', driver: 'Priya S.', route: 'Hub North → Site 03', cargo: '200 kg', status: 'Dispatched', eta: '1h 10m'   },
+  { id: 'TR-004', vehicle: '—',       driver: '—',        route: 'TBD → Site 15',       cargo: '350 kg', status: 'Draft',      eta: 'Awaiting' },
+  { id: 'TR-005', vehicle: 'VAN-09',  driver: 'Sam K.',   route: 'Depot A → Site 01',   cargo: '500 kg', status: 'Cancelled',  eta: '—'        },
+];
+
+const statusStyles = {
+  'On Trip':    { bg: 'bg-sky-500/10',     text: 'text-sky-600 dark:text-sky-400'         },
+  'Completed':  { bg: 'bg-emerald-500/10', text: 'text-emerald-600 dark:text-emerald-400' },
+  'Dispatched': { bg: 'bg-primary/10',     text: 'text-primary'                            },
+  'Draft':      { bg: 'bg-muted',          text: 'text-muted-foreground'                   },
+  'Cancelled':  { bg: 'bg-destructive/10', text: 'text-destructive'                        },
+};
+
+const fleetBreakdown = [
+  { label: 'Available', count: 42, pct: 70, color: 'bg-emerald-500', light: 'text-emerald-500' },
+  { label: 'On Trip',   count: 18, pct: 28, color: 'bg-primary',     light: 'text-primary'     },
+  { label: 'In Shop',   count: 5,  pct: 7,  color: 'bg-amber-500',   light: 'text-amber-500'   },
+  { label: 'Retired',   count: 3,  pct: 4,  color: 'bg-rose-500',    light: 'text-rose-500'    },
+];
+
+// ─── Dashboard page ───────────────────────────────────────────────────────────
+
+function Dashboard() {
+  const [filterType,   setFilterType  ] = React.useState('All Types');
+  const [filterStatus, setFilterStatus] = React.useState('All Statuses');
+  const [filterRegion, setFilterRegion] = React.useState('All Regions');
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
+    <main className="flex-1 overflow-y-auto p-6 space-y-5">
+
+      {/* Filters */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[11px] text-muted-foreground font-medium shrink-0">Filters:</span>
+
+        <Select value={filterType} onValueChange={setFilterType}>
+          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {['All Types','Van','Truck','Mini-bus'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+          </SelectContent>
+        </Select>
+
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {['All Statuses','Available','On Trip','In Shop','Retired'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+          </SelectContent>
+        </Select>
+
+        <Select value={filterRegion} onValueChange={setFilterRegion}>
+          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {['All Regions','North','South','East','West'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+          </SelectContent>
+        </Select>
+
+        <Button variant="outline" size="sm" className="h-8 text-xs border-border shrink-0">Apply</Button>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+        {kpis.map(({ label, value, sub, icon: Icon, color, bg }) => (
+          <div key={label} className="bg-card border border-border rounded-xl p-4 space-y-2.5 hover:shadow-sm hover:border-border/80 transition-all">
+            <div className="flex items-center gap-3">
+              <div className={`h-8 w-8 rounded-lg ${bg} flex items-center justify-center shrink-0`}>
+                <Icon className={`h-4 w-4 ${color}`} />
+              </div>
+              <p className="text-2xl font-bold tracking-tight text-foreground leading-none">{value}</p>
+            </div>
+            <div>
+              <p className="text-[12px] font-medium text-foreground leading-tight">{label}</p>
+              <p className="text-[10px] text-muted-foreground/70 mt-0.5">{sub}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Fleet Breakdown strip */}
+      <div className="bg-card border border-border rounded-xl px-5 py-4 flex items-center gap-6 flex-wrap">
+        <div className="shrink-0">
+          <p className="text-xs font-semibold text-foreground">Fleet Breakdown</p>
+          <p className="text-[11px] text-muted-foreground mt-0.5">68 vehicles total</p>
+        </div>
+        <div className="flex h-2 flex-1 min-w-[160px] rounded-full overflow-hidden gap-0.5">
+          {fleetBreakdown.map(s => (
+            <div key={s.label} className={`${s.color} first:rounded-l-full last:rounded-r-full`} style={{ width: `${s.pct}%` }} title={`${s.label}: ${s.count}`} />
+          ))}
+        </div>
+        <div className="flex items-center gap-4 flex-wrap shrink-0">
+          {fleetBreakdown.map(s => (
+            <div key={s.label} className="flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full shrink-0 ${s.color}`} />
+              <span className="text-[11px] text-muted-foreground">{s.label}</span>
+              <span className={`text-[11px] font-bold tabular-nums ${s.light}`}>{s.count}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Recent Trips */}
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Recent Trips</h2>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Latest dispatch activity</p>
+          </div>
+          <Button variant="ghost" size="sm" className="h-7 text-xs text-primary hover:bg-primary/10">
+            View all <ChevronRight className="h-3 w-3 ml-0.5" />
+          </Button>
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/20 hover:bg-muted/20">
+              {['Trip ID','Route','Vehicle','Driver','Cargo','Status','ETA'].map(h => (
+                <TableHead key={h} className="whitespace-nowrap">{h}</TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {recentTrips.map(row => {
+              const s = statusStyles[row.status];
+              return (
+                <TableRow key={row.id}>
+                  <TableCell className="font-mono font-semibold text-foreground whitespace-nowrap">{row.id}</TableCell>
+                  <TableCell className="text-muted-foreground whitespace-nowrap">{row.route}</TableCell>
+                  <TableCell className="font-medium text-foreground whitespace-nowrap">{row.vehicle}</TableCell>
+                  <TableCell className="text-muted-foreground whitespace-nowrap">{row.driver}</TableCell>
+                  <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{row.cargo}</TableCell>
+                  <TableCell>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${s.bg} ${s.text}`}>
+                      <CircleDot className="h-2.5 w-2.5" />{row.status}
+                    </span>
+                  </TableCell>
+                  <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{row.eta}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </main>
+  );
+}
+
+// ─── Placeholder page ─────────────────────────────────────────────────────────
+
+function ComingSoon({ title }) {
+  return (
+    <div className="flex-1 flex items-center justify-center p-12">
+      <div className="text-center space-y-3">
+        <div className="h-14 w-14 rounded-2xl bg-muted flex items-center justify-center mx-auto">
+          <BarChart3 className="h-6 w-6 text-muted-foreground" />
+        </div>
+        <p className="text-sm font-semibold text-foreground">{title}</p>
+        <p className="text-[12px] text-muted-foreground">This page is under construction.</p>
+      </div>
     </div>
   );
 }
 
-export default App;
+// ─── Shell layout (sidebar + header) ─────────────────────────────────────────
+
+function Shell({ darkMode, setDarkMode, onLogout }) {
+  return (
+    <div className="flex min-h-screen">
+
+      {/* Sidebar */}
+      <aside className="w-56 shrink-0 hidden md:flex flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
+        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-sidebar-border shrink-0">
+          <div className="h-7 w-7 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm grid place-items-center">T</div>
+          <span className="font-bold text-sm tracking-tight">TransitOps</span>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+          {sidebarItems.map(({ name, path, icon: Icon }) => (
+            <NavLink
+              key={path}
+              to={path}
+              end={path === '/'}
+              className={({ isActive }) =>
+                `w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium transition-colors cursor-pointer text-left ${
+                  isActive
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+                    : 'text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/40'
+                }`
+              }
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {name}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="px-3 pb-4 pt-3 border-t border-sidebar-border space-y-3 shrink-0">
+          <div className="flex items-center gap-2.5 px-2">
+            <div className="h-7 w-7 rounded-full bg-sidebar-primary text-sidebar-primary-foreground text-[10px] font-bold grid place-items-center shrink-0">RK</div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold truncate">Raven K.</p>
+              <p className="text-[11px] text-sidebar-foreground/50 truncate">Dispatcher</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={onLogout}
+            className="w-full h-8 text-xs border-sidebar-border text-sidebar-foreground/70 hover:text-destructive hover:border-destructive/30 hover:bg-destructive/5">
+            <LogOut className="h-3.5 w-3.5 mr-1.5" />Sign Out
+          </Button>
+        </div>
+      </aside>
+
+      {/* Main area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-14 shrink-0 border-b border-border bg-card/50 backdrop-blur sticky top-0 z-20 flex items-center justify-between px-6">
+          <div>
+            <h1 className="text-sm font-semibold text-foreground leading-none">TransitOps</h1>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Fleet Operations · July 2026</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative hidden sm:block">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+              <input placeholder="Search..." className="pl-8 pr-3 py-1.5 w-44 rounded-md border border-border bg-muted/30 text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all" />
+            </div>
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border relative shrink-0">
+              <Bell className="h-3.5 w-3.5" />
+              <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
+            </Button>
+            <Button variant="outline" size="icon" className="h-8 w-8 border-border shrink-0" onClick={() => setDarkMode(d => !d)} id="theme-toggle-btn">
+              {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-indigo-400" />}
+            </Button>
+            <div className="flex items-center gap-2 pl-2.5 border-l border-border">
+              <div className="h-7 w-7 rounded-full bg-primary text-primary-foreground text-[10px] font-bold grid place-items-center shrink-0">RK</div>
+              <div className="hidden sm:block">
+                <p className="text-xs font-semibold leading-none">Raven K.</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Dispatcher</p>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Page content rendered here by router */}
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <Routes>
+            <Route path="/"            element={<Dashboard />} />
+            <Route path="/fleet"       element={<VehiclesPage />} />
+            <Route path="/drivers"     element={<DriversPage />} />
+            <Route path="/trips"       element={<ComingSoon title="Trips" />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
+            <Route path="/fuel"        element={<ComingSoon title="Fuel & Expenses" />} />
+            <Route path="/analytics"   element={<ComingSoon title="Analytics" />} />
+            <Route path="/settings"    element={<ComingSoon title="Settings" />} />
+            <Route path="*"            element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Root App ─────────────────────────────────────────────────────────────────
+
+export default function App() {
+  const [auth,     setAuth    ] = useState('dashboard'); // 'login' | 'signup' | 'dashboard'
+  const [darkMode, setDarkMode] = useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  if (auth === 'login') {
+    return (
+      <LoginPage
+        onLoginSubmit={({ email }) => { alert(`[Placeholder] POST /api/auth/login\nemail: ${email}`); }}
+        onNavigateToSignUp={() => setAuth('signup')}
+      />
+    );
+  }
+
+  if (auth === 'signup') {
+    return (
+      <SignUpPage
+        onSignUpSubmit={({ name }) => { alert(`[Placeholder] POST /api/auth/signup\nname: ${name}`); }}
+        onNavigateToLogin={() => setAuth('login')}
+      />
+    );
+  }
+
+  return (
+    <div className="relative min-h-screen bg-background text-foreground transition-colors duration-300">
+      <Shell
+        darkMode={darkMode}
+        setDarkMode={setDarkMode}
+        onLogout={() => { navigate('/'); setAuth('login'); }}
+      />
+
+      {/* Dev Preview Switcher */}
+      <div className="fixed bottom-5 right-5 z-50 flex items-center gap-1 bg-card border border-border shadow-lg rounded-xl p-1.5">
+        <span className="text-[9px] font-bold uppercase text-muted-foreground px-2 tracking-widest">View</span>
+        {['login', 'signup', 'dashboard'].map(v => (
+          <Button key={v} size="sm" variant={auth === v ? 'default' : 'ghost'}
+            className="h-7 text-[11px] rounded-md capitalize"
+            onClick={() => setAuth(v)}>
+            {v}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}

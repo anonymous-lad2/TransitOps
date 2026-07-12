@@ -28,7 +28,9 @@ public class SecurityConfig {
                                 "/api/health",
                                 "/api/organizations/**",
                                 "/api/users/**",
-                                "/api/vehicles/**"
+                                "/api/vehicles/**",
+                                "/api/fuel-logs/**",
+                                "/api/expenses/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 );

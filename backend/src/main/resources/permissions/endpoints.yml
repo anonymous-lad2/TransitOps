@@ -1,0 +1,58 @@
+endpoints:
+  health:
+    check:
+      method: GET
+      path: /health
+      public: true
+
+  auth:
+    login:
+      method: POST
+      path: /auth/login
+      public: true
+    register:
+      method: POST
+      path: /auth/register
+      public: true
+
+  users:
+    me:
+      method: GET
+      path: /users/me
+      checkOrgId: false
+    get:
+      method: GET
+      path: /users/{userId}
+      checkOrgId: false
+    list:
+      method: GET
+      path: /users
+      checkOrgId: false
+
+  orgs:
+    create:
+      method: POST
+      path: /orgs
+      checkOrgId: false
+    list:
+      method: GET
+      path: /orgs
+      checkOrgId: false
+    settings:
+      update:
+        method: PATCH
+        path: /orgs
+
+  members:
+    read:
+      method: GET
+      path: /members
+    write:
+      method: POST
+      path: /members
+    update:
+      method: PATCH
+      path: /members/{userId}
+    delete:
+      method: DELETE
+      path: /members/{userId}

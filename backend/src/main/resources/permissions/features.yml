@@ -1,0 +1,10 @@
+features:
+  members:
+    levels:
+      viewer: [members.read]
+      editor: [members.read, members.write, members.update]
+      admin:  [members.read, members.write, members.update, members.delete]
+  orgs:
+    levels:
+      viewer: []
+      admin:  [orgs.settings.update]

@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: transitops
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/${MYSQL_DATABASE:transitops}
+    username: ${MYSQL_USER:transitops}
+    password: ${MYSQL_PASSWORD:transitops}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+
+server:
+  port: 8080

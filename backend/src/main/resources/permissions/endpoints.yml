@@ -1,58 +1,73 @@
 endpoints:
-  health:
-    check:
-      method: GET
-      path: /health
-      public: true
+  health.check:
+    method: GET
+    path: /health
+    public: true
 
-  auth:
-    login:
-      method: POST
-      path: /auth/login
-      public: true
-    register:
-      method: POST
-      path: /auth/register
-      public: true
+  auth.login:
+    method: POST
+    path: /auth/login
+    public: true
+  auth.register:
+    method: POST
+    path: /auth/register
+    public: true
+  auth.verify-email:
+    method: POST
+    path: /auth/verify-email
+    public: true
 
-  users:
-    me:
-      method: GET
-      path: /users/me
-      checkOrgId: false
-    get:
-      method: GET
-      path: /users/{userId}
-      checkOrgId: false
-    list:
-      method: GET
-      path: /users
-      checkOrgId: false
+  users.list:
+    method: GET
+    path: /users
+    checkOrgId: false
+  users.get:
+    method: GET
+    path: /users/{id}
+    checkOrgId: false
+  users.create:
+    method: POST
+    path: /users
+    checkOrgId: false
+  users.update:
+    method: PUT
+    path: /users/{id}
+    checkOrgId: false
+  users.delete:
+    method: DELETE
+    path: /users/{id}
+    checkOrgId: false
+  users.add-to-org:
+    method: POST
+    path: /users/{id}/organizations
 
-  orgs:
-    create:
-      method: POST
-      path: /orgs
-      checkOrgId: false
-    list:
-      method: GET
-      path: /orgs
-      checkOrgId: false
-    settings:
-      update:
-        method: PATCH
-        path: /orgs
+  orgs.list:
+    method: GET
+    path: /organizations
+    checkOrgId: false
+  orgs.create:
+    method: POST
+    path: /organizations
+    checkOrgId: false
+  orgs.get:
+    method: GET
+    path: /organizations/{id}
+  orgs.update:
+    method: PUT
+    path: /organizations/{id}
+  orgs.delete:
+    method: DELETE
+    path: /organizations/{id}
 
-  members:
-    read:
-      method: GET
-      path: /members
-    write:
-      method: POST
-      path: /members
-    update:
-      method: PATCH
-      path: /members/{userId}
-    delete:
-      method: DELETE
-      path: /members/{userId}
+  members.list:
+    method: GET
+    path: /members
+  members.add:
+    method: POST
+    path: /members
+  members.update:
+    method: PATCH
+    path: /members/{id}
+  members.remove:
+    method: DELETE
+    path: /members/{id}

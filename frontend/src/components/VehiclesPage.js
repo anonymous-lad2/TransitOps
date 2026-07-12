@@ -1,120 +1,62 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Plus, Search, Pencil, Trash2, X,
+  Plus, Search, Pencil, Trash2,
   CheckCircle2, Wrench, Ban, Truck,
-  ChevronUp, ChevronDown
+  ChevronUp, ChevronDown, RefreshCw, AlertTriangle
 } from 'lucide-react';
 import { Button } from './ui/button';
-import {
-  Select, SelectTrigger, SelectValue, SelectContent, SelectItem
-} from './ui/select';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
 import {
   Table, TableHeader, TableBody, TableHead, TableRow, TableCell
 } from './ui/table';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter
+} from './ui/dialog';
+import { vehicleService } from '../services/vehicleService';
+import { useAppContext } from '../context/AppContext';
 
-// ─── Data ─────────────────────────────────────────────────────────────────────
-
-const INITIAL_VEHICLES = [
-  { id: 'VAN-01',  type: 'Van',      make: 'Ford Transit',    year: 2021, capacity: '1,200 kg', seats: 3,  odometer: '48,320 km',   status: 'Available', lastService: '2026-06-10', region: 'North' },
-  { id: 'TRK-02',  type: 'Truck',    make: 'Tata 407',        year: 2019, capacity: '4,000 kg', seats: 2,  odometer: '92,150 km',   status: 'On Trip',   lastService: '2026-05-22', region: 'South' },
-  { id: 'MIN-03',  type: 'Mini-bus', make: 'Toyota Coaster',  year: 2022, capacity: '800 kg',   seats: 22, odometer: '31,870 km',   status: 'Available', lastService: '2026-06-30', region: 'East'  },
-  { id: 'VAN-04',  type: 'Van',      make: 'Mercedes Vito',   year: 2020, capacity: '1,000 kg', seats: 3,  odometer: '61,200 km',   status: 'In Shop',   lastService: '2026-04-18', region: 'West'  },
-  { id: 'TRK-05',  type: 'Truck',    make: 'Ashok Leyland',   year: 2018, capacity: '8,000 kg', seats: 2,  odometer: '1,34,500 km', status: 'Available', lastService: '2026-03-05', region: 'North' },
-  { id: 'MIN-06',  type: 'Mini-bus', make: 'Isuzu NLR',       year: 2023, capacity: '600 kg',   seats: 16, odometer: '14,300 km',   status: 'On Trip',   lastService: '2026-07-01', region: 'South' },
-  { id: 'VAN-07',  type: 'Van',      make: 'Ford Transit',    year: 2020, capacity: '1,200 kg', seats: 3,  odometer: '55,800 km',   status: 'Retired',   lastService: '2025-12-10', region: 'East'  },
-  { id: 'TRK-08',  type: 'Truck',    make: 'Tata 1109',       year: 2017, capacity: '6,000 kg', seats: 2,  odometer: '2,10,000 km', status: 'In Shop',   lastService: '2026-05-01', region: 'West'  },
-  { id: 'VAN-09',  type: 'Van',      make: 'Renault Master',  year: 2022, capacity: '1,400 kg', seats: 3,  odometer: '22,600 km',   status: 'Available', lastService: '2026-06-15', region: 'North' },
-  { id: 'MIN-10',  type: 'Mini-bus', make: 'Toyota HiAce',    year: 2021, capacity: '700 kg',   seats: 14, odometer: '38,900 km',   status: 'Available', lastService: '2026-06-28', region: 'South' },
-];
+// ─── Mappings ──────────────────────────────────────────────────────────────────
 
 const STATUS_META = {
-  'Available': { bg: 'bg-emerald-500/10', text: 'text-emerald-600 dark:text-emerald-400', icon: CheckCircle2 },
-  'On Trip':   { bg: 'bg-sky-500/10',    text: 'text-sky-600 dark:text-sky-400',         icon: Truck        },
-  'In Shop':   { bg: 'bg-amber-500/10',  text: 'text-amber-600 dark:text-amber-400',     icon: Wrench       },
-  'Retired':   { bg: 'bg-rose-500/10',   text: 'text-rose-600 dark:text-rose-400',       icon: Ban          },
+  'AVAILABLE': { bg: 'bg-emerald-500/10', text: 'text-emerald-600 dark:text-emerald-400', icon: CheckCircle2, label: 'Available' },
+  'ON_TRIP':   { bg: 'bg-sky-500/10',    text: 'text-sky-600 dark:text-sky-400',         icon: Truck,        label: 'On Trip' },
+  'IN_SHOP':   { bg: 'bg-amber-500/10',  text: 'text-amber-600 dark:text-amber-400',     icon: Wrench,       label: 'In Shop' },
+  'RETIRED':   { bg: 'bg-rose-500/10',   text: 'text-rose-600 dark:text-rose-400',       icon: Ban,          label: 'Retired' },
 };
 
 const COLS = [
-  { key: 'id',          label: 'Vehicle No.'  },
-  { key: 'status',      label: 'Status'       },
-  { key: 'type',        label: 'Type'         },
-  { key: 'make',        label: 'Make / Model' },
-  { key: 'year',        label: 'Year'         },
-  { key: 'capacity',    label: 'Capacity'     },
-  { key: 'seats',       label: 'Seats'        },
-  { key: 'odometer',    label: 'Odometer'     },
-  { key: 'region',      label: 'Region'       },
-  { key: 'lastService', label: 'Last Service' },
+  { key: 'registrationNumber', label: 'Reg. Number' },
+  { key: 'name',               label: 'Name'        },
+  { key: 'status',             label: 'Status'      },
+  { key: 'type',               label: 'Type'        },
+  { key: 'maxLoadCapacity',    label: 'Max Load'    },
+  { key: 'odometer',           label: 'Odometer'    },
+  { key: 'acquisitionCost',    label: 'Acq. Cost'   },
+  { key: 'region',             label: 'Region'      },
 ];
 
-const EMPTY_FORM = { id: '', type: 'Van', make: '', year: '', capacity: '', seats: '', odometer: '', status: 'Available', region: 'North', lastService: '' };
-const inputCls  = 'w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all';
+const VEHICLE_TYPES = ['BUS', 'VAN', 'TRUCK', 'MINIBUS', 'HEAVY', 'PICKUP'];
+
+const EMPTY_FORM = {
+  registrationNumber: '',
+  name: '',
+  type: 'VAN',
+  maxLoadCapacity: '',
+  acquisitionCost: '',
+  odometer: '0',
+  status: 'AVAILABLE',
+  region: 'North',
+};
+
+const inputCls = "w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all";
 const selectCls = `${inputCls} appearance-none cursor-pointer`;
 
-// ─── Modal ────────────────────────────────────────────────────────────────────
-
-function Field({ label, children }) {
+function Field({ label, error, children }) {
   return (
     <div className="space-y-1.5">
       <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block">{label}</label>
       {children}
-    </div>
-  );
-}
-
-function VehicleModal({ vehicle, onClose, onSave }) {
-  const [form, setForm] = useState(vehicle ?? EMPTY_FORM);
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!form.id.trim() || !form.make.trim()) return;
-    onSave(form);
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm">
-      <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-lg mx-4">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-          <div>
-            <p className="text-sm font-semibold text-foreground">{vehicle ? `Edit — ${vehicle.id}` : 'Add New Vehicle'}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">{vehicle ? 'Update vehicle details' : 'Register a vehicle to the fleet'}</p>
-          </div>
-          <button onClick={onClose} className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="px-6 py-5 space-y-5">
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Vehicle No. *"><input value={form.id} onChange={e => set('id', e.target.value)} placeholder="e.g. VAN-11" className={`${inputCls} font-mono`} required /></Field>
-            <Field label="Type *">
-              <select value={form.type} onChange={e => set('type', e.target.value)} className={selectCls}>
-                {['Van','Truck','Mini-bus','Pickup','Heavy'].map(t => <option key={t}>{t}</option>)}
-              </select>
-            </Field>
-            <Field label="Make / Model *"><input value={form.make} onChange={e => set('make', e.target.value)} placeholder="e.g. Ford Transit" className={inputCls} required /></Field>
-            <Field label="Year"><input type="number" value={form.year} onChange={e => set('year', e.target.value)} placeholder="2022" min="2000" max="2030" className={inputCls} /></Field>
-            <Field label="Capacity"><input value={form.capacity} onChange={e => set('capacity', e.target.value)} placeholder="e.g. 1,200 kg" className={inputCls} /></Field>
-            <Field label="Seats"><input type="number" value={form.seats} onChange={e => set('seats', e.target.value)} placeholder="3" className={inputCls} /></Field>
-            <Field label="Odometer"><input value={form.odometer} onChange={e => set('odometer', e.target.value)} placeholder="e.g. 48,320 km" className={`${inputCls} font-mono`} /></Field>
-            <Field label="Status">
-              <select value={form.status} onChange={e => set('status', e.target.value)} className={selectCls}>
-                {['Available','On Trip','In Shop','Retired'].map(s => <option key={s}>{s}</option>)}
-              </select>
-            </Field>
-            <Field label="Region">
-              <select value={form.region} onChange={e => set('region', e.target.value)} className={selectCls}>
-                {['North','South','East','West'].map(r => <option key={r}>{r}</option>)}
-              </select>
-            </Field>
-            <Field label="Last Service"><input type="date" value={form.lastService} onChange={e => set('lastService', e.target.value)} className={inputCls} /></Field>
-          </div>
-          <div className="flex items-center justify-end gap-2 pt-1 border-t border-border">
-            <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>Cancel</Button>
-            <Button type="submit" size="sm" className="h-8 text-xs">{vehicle ? 'Save Changes' : 'Add Vehicle'}</Button>
-          </div>
-        </form>
-      </div>
+      {error && <p className="text-[10px] text-destructive font-medium">{error}</p>}
     </div>
   );
 }
@@ -122,13 +64,42 @@ function VehicleModal({ vehicle, onClose, onSave }) {
 // ─── Vehicles Page ────────────────────────────────────────────────────────────
 
 export default function VehiclesPage() {
-  const [vehicles, setVehicles]         = useState(INITIAL_VEHICLES);
+  const { currentOrg, currentUser } = useAppContext();
+  const [vehicles, setVehicles] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+
   const [search, setSearch]             = useState('');
   const [filterType, setFilterType]     = useState('All Types');
   const [filterStatus, setFilterStatus] = useState('All Statuses');
-  const [sortKey, setSortKey]           = useState('id');
+  const [sortKey, setSortKey]           = useState('registrationNumber');
   const [sortAsc, setSortAsc]           = useState(true);
-  const [modal, setModal]               = useState(null);
+
+  // Modal Dialog states
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState('add'); // 'add' | 'edit'
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [selectedId, setSelectedId] = useState(null);
+
+  const fetchVehicles = async () => {
+    if (!currentOrg) return;
+    try {
+      setLoading(true);
+      setApiError(null);
+      const res = await vehicleService.list(currentOrg.id);
+      setVehicles(res.data || []);
+    } catch (err) {
+      console.error('Fetch vehicles failed:', err);
+      setApiError(err.message || 'Failed to fetch vehicles from server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchVehicles();
+  }, [currentOrg]);
 
   const toggleSort = (key) => {
     if (sortKey === key) setSortAsc(a => !a);
@@ -139,54 +110,201 @@ export default function VehiclesPage() {
     .filter(v =>
       (filterType   === 'All Types'    || v.type   === filterType)   &&
       (filterStatus === 'All Statuses' || v.status === filterStatus) &&
-      [v.id, v.make].some(s => s.toLowerCase().includes(search.toLowerCase()))
+      [v.registrationNumber, v.name, v.region].some(s => 
+        (s || '').toLowerCase().includes(search.toLowerCase())
+      )
     )
     .sort((a, b) => {
       const [va, vb] = [String(a[sortKey] ?? ''), String(b[sortKey] ?? '')];
-      return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+      return sortAsc ? va.localeCompare(vb, undefined, { numeric: true }) : vb.localeCompare(va, undefined, { numeric: true });
     });
 
-  const handleSave = (form) => {
-    setVehicles(vs => modal === 'add' ? [...vs, form] : vs.map(v => v.id === modal.id ? form : v));
-    setModal(null);
+  const openAddModal = () => {
+    setForm(EMPTY_FORM);
+    setFieldErrors({});
+    setModalMode('add');
+    setModalOpen(true);
   };
 
-  const handleDelete = (id) =>
-    window.confirm(`Remove ${id} from fleet?`) && setVehicles(vs => vs.filter(v => v.id !== id));
+  const openEditModal = (vehicle) => {
+    setForm({
+      registrationNumber: vehicle.registrationNumber || '',
+      name: vehicle.name || '',
+      type: vehicle.type || 'VAN',
+      maxLoadCapacity: String(vehicle.maxLoadCapacity || ''),
+      acquisitionCost: String(vehicle.acquisitionCost || ''),
+      odometer: String(vehicle.odometer || '0'),
+      status: vehicle.status || 'AVAILABLE',
+      region: vehicle.region || 'North',
+    });
+    setSelectedId(vehicle.id);
+    setFieldErrors({});
+    setModalMode('edit');
+    setModalOpen(true);
+  };
+
+  const setFormField = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!currentOrg) return;
+    setFieldErrors({});
+
+    const payload = {
+      organizationId: currentOrg.id,
+      createdByUserId: currentUser?.id || null,
+      registrationNumber: form.registrationNumber.trim(),
+      name: form.name.trim(),
+      type: form.type,
+      maxLoadCapacity: parseFloat(form.maxLoadCapacity),
+      acquisitionCost: parseFloat(form.acquisitionCost),
+      odometer: parseFloat(form.odometer) || 0,
+      status: form.status,
+      region: form.region,
+    };
+
+    // Client-side validations
+    const errors = {};
+    if (!payload.registrationNumber) errors.registrationNumber = 'Registration number is required';
+    if (!payload.name) errors.name = 'Name is required';
+    if (isNaN(payload.maxLoadCapacity) || payload.maxLoadCapacity < 0.01) {
+      errors.maxLoadCapacity = 'Capacity must be at least 0.01';
+    }
+    if (isNaN(payload.acquisitionCost) || payload.acquisitionCost < 0) {
+      errors.acquisitionCost = 'Cost must be 0 or greater';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+
+    try {
+      if (modalMode === 'add') {
+        const res = await vehicleService.create(payload);
+        setVehicles(prev => [...prev, res.data]);
+      } else {
+        const res = await vehicleService.update(selectedId, payload);
+        setVehicles(prev => prev.map(v => v.id === selectedId ? res.data : v));
+      }
+      setModalOpen(false);
+    } catch (err) {
+      console.error('Save vehicle failed:', err);
+      if (err.errors && err.errors.length > 0) {
+        const backendErrors = {};
+        err.errors.forEach(e => {
+          if (e.field) backendErrors[e.field] = e.description;
+        });
+        setFieldErrors(backendErrors);
+        setApiError(err.message || 'Validation failed.');
+      } else {
+        setApiError(err.message || 'Failed to save vehicle details.');
+      }
+    }
+  };
+
+  const handleDelete = async (vehicle) => {
+    if (!currentOrg) return;
+    if (window.confirm(`Remove ${vehicle.registrationNumber} from fleet?`)) {
+      try {
+        await vehicleService.delete(vehicle.id, currentOrg.id);
+        setVehicles(prev => prev.filter(v => v.id !== vehicle.id));
+      } catch (err) {
+        console.error('Delete vehicle failed:', err);
+        alert(err.message || 'Failed to delete vehicle.');
+      }
+    }
+  };
 
   const counts = Object.fromEntries(
-    ['Available','On Trip','In Shop','Retired'].map(s => [s, vehicles.filter(v => v.status === s).length])
+    ['AVAILABLE','ON_TRIP','IN_SHOP','RETIRED'].map(s => [s, vehicles.filter(v => v.status === s).length])
   );
 
   return (
     <>
-      {modal && (
-        <VehicleModal
-          vehicle={modal === 'add' ? null : modal}
-          onClose={() => setModal(null)}
-          onSave={handleSave}
-        />
-      )}
+      {/* ─── Shadcn Dialog Modal ─── */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{modalMode === 'add' ? 'Add New Vehicle' : 'Edit Vehicle'}</DialogTitle>
+            <DialogDescription>
+              {modalMode === 'add' ? 'Register a new transport asset in the fleet registry.' : 'Update details of your existing vehicle.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSave} className="space-y-4">
+            {apiError && (
+              <div className="bg-destructive/10 text-destructive text-xs p-3 rounded-lg flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{apiError}</span>
+              </div>
+            )}
+            
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Registration No. *" error={fieldErrors.registrationNumber}>
+                <input value={form.registrationNumber} onChange={e => setFormField('registrationNumber', e.target.value)} placeholder="e.g. KA01AB1234" className={`${inputCls} font-mono`} required />
+              </Field>
+              <Field label="Name *" error={fieldErrors.name}>
+                <input value={form.name} onChange={e => setFormField('name', e.target.value)} placeholder="e.g. Van 12" className={inputCls} required />
+              </Field>
+              <Field label="Type *" error={fieldErrors.type}>
+                <select value={form.type} onChange={e => setFormField('type', e.target.value)} className={selectCls}>
+                  {VEHICLE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </Field>
+              <Field label="Max Load (kg) *" error={fieldErrors.maxLoadCapacity}>
+                <input type="number" step="0.01" value={form.maxLoadCapacity} onChange={e => setFormField('maxLoadCapacity', e.target.value)} placeholder="e.g. 500" className={inputCls} required />
+              </Field>
+              <Field label="Acquisition Cost (₹) *" error={fieldErrors.acquisitionCost}>
+                <input type="number" step="0.01" value={form.acquisitionCost} onChange={e => setFormField('acquisitionCost', e.target.value)} placeholder="e.g. 1500000" className={inputCls} required />
+              </Field>
+              <Field label="Odometer (km)" error={fieldErrors.odometer}>
+                <input type="number" step="0.1" value={form.odometer} onChange={e => setFormField('odometer', e.target.value)} className={`${inputCls} font-mono`} />
+              </Field>
+              <Field label="Status" error={fieldErrors.status}>
+                <select value={form.status} onChange={e => setFormField('status', e.target.value)} className={selectCls}>
+                  {Object.entries(STATUS_META).map(([val, meta]) => <option key={val} value={val}>{meta.label}</option>)}
+                </select>
+              </Field>
+              <Field label="Region" error={fieldErrors.region}>
+                <select value={form.region} onChange={e => setFormField('region', e.target.value)} className={selectCls}>
+                  {['North','South','East','West'].map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </Field>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button type="submit" size="sm" className="h-8 text-xs">{modalMode === 'add' ? 'Add Vehicle' : 'Save Changes'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex-1 flex flex-col min-w-0">
-
-        {/* ── Page header ─── */}
+        {/* ── Page Header ── */}
         <div className="px-6 py-5 border-b border-border">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h2 className="text-base font-bold text-foreground leading-none">Fleet Vehicles</h2>
-              <p className="text-[11px] text-muted-foreground mt-1">{vehicles.length} vehicles · {counts['Available']} available</p>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                {vehicles.length} vehicles registered · {counts['AVAILABLE'] || 0} available
+              </p>
             </div>
-            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => setModal('add')}>
-              <Plus className="h-3.5 w-3.5" />
-              Add Vehicle
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={fetchVehicles} disabled={loading}>
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              </Button>
+              <Button size="sm" className="h-8 text-xs gap-1.5" onClick={openAddModal}>
+                <Plus className="h-3.5 w-3.5" />
+                Add Vehicle
+              </Button>
+            </div>
           </div>
 
           {/* Clickable status chips */}
           <div className="flex items-center gap-2 mt-4 flex-wrap">
-            {Object.entries(counts).map(([status, count]) => {
-              const m = STATUS_META[status];
+            {Object.entries(STATUS_META).map(([status, m]) => {
               const Icon = m.icon;
               const active = filterStatus === status;
               return (
@@ -196,7 +314,7 @@ export default function VehiclesPage() {
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-all ${m.bg} ${m.text} ${active ? 'ring-2 ring-current ring-offset-1 ring-offset-background' : 'opacity-70 hover:opacity-100'}`}
                 >
                   <Icon className="h-3 w-3" />
-                  {status} <span className="font-bold ml-0.5">{count}</span>
+                  {m.label} <span className="font-bold ml-0.5">{counts[status] || 0}</span>
                 </button>
               );
             })}
@@ -208,112 +326,121 @@ export default function VehiclesPage() {
           </div>
         </div>
 
-        {/* ── Controls bar ─── */}
+        {/* ── Controls bar ── */}
         <div className="flex items-center gap-2.5 px-6 py-3 border-b border-border bg-muted/10 flex-wrap">
           <div className="relative shrink-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
             <input
               value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Search ID or model..."
+              placeholder="Search registration or model..."
               className="pl-8 pr-3 py-1.5 w-52 rounded-md border border-border bg-background text-xs placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
             />
           </div>
-        <Select value={filterType} onValueChange={setFilterType}>
-          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {['All Types','Van','Truck','Mini-bus','Pickup','Heavy'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {['All Statuses','Available','On Trip','In Shop','Retired'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-          </SelectContent>
-        </Select>
+          <Select value={filterType} onValueChange={setFilterType}>
+            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {['All Types', ...VEHICLE_TYPES].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="All Statuses">All Statuses</SelectItem>
+              {Object.entries(STATUS_META).map(([val, m]) => <SelectItem key={val} value={val}>{m.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <span className="text-[11px] text-muted-foreground ml-auto tabular-nums">
             {filtered.length} of {vehicles.length}
           </span>
         </div>
 
-        {/* ── Table card ─── */}
+        {/* ── Table card ── */}
         <div className="p-6">
-          <div className="bg-card border border-border rounded-xl overflow-hidden">
-
-            {/* Card title bar */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">Vehicle Registry</h3>
-                <p className="text-[11px] text-muted-foreground mt-0.5">{filtered.length} of {vehicles.length} vehicles</p>
-              </div>
+          {apiError && !loading && vehicles.length === 0 && (
+            <div className="border border-destructive/20 bg-destructive/10 text-destructive text-sm p-6 rounded-xl text-center space-y-3">
+              <p>{apiError}</p>
+              <Button size="sm" onClick={fetchVehicles}>Retry Connection</Button>
             </div>
+          )}
 
-            {/* Shadcn Table */}
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/30 hover:bg-muted/30">
-                  {COLS.map(({ key, label }) => (
-                    <TableHead
-                      key={key}
-                      className="whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors"
-                      onClick={() => toggleSort(key)}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        {label}
-                        {sortKey === key
-                          ? (sortAsc ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)
-                          : <ChevronDown className="h-3 w-3 opacity-20" />}
-                      </span>
-                    </TableHead>
-                  ))}
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
+          {loading ? (
+            <div className="py-24 text-center text-sm text-muted-foreground">
+              <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
+              Loading vehicles...
+            </div>
+          ) : (
+            <div className="bg-card border border-border rounded-xl overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Vehicle Registry</h3>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{filtered.length} vehicles listed</p>
+                </div>
+              </div>
 
-              <TableBody>
-                {filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">
-                      No vehicles match your current filters.
-                    </TableCell>
-                  </TableRow>
-                ) : filtered.map(v => {
-                  const sm = STATUS_META[v.status];
-                  const StatusIcon = sm.icon;
-                  return (
-                    <TableRow key={v.id} className="group">
-                      <TableCell className="font-mono font-semibold text-foreground whitespace-nowrap">{v.id}</TableCell>
-                      <TableCell>
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${sm.bg} ${sm.text}`}>
-                          <StatusIcon className="h-3 w-3" />
-                          {v.status}
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/30 hover:bg-muted/30">
+                    {COLS.map(({ key, label }) => (
+                      <TableHead
+                        key={key}
+                        className="whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors"
+                        onClick={() => toggleSort(key)}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          {label}
+                          {sortKey === key
+                            ? (sortAsc ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)
+                            : <ChevronDown className="h-3 w-3 opacity-20" />}
                         </span>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground whitespace-nowrap">{v.type}</TableCell>
-                      <TableCell className="font-medium text-foreground whitespace-nowrap">{v.make}</TableCell>
-                      <TableCell className="font-mono text-muted-foreground">{v.year}</TableCell>
-                      <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{v.capacity}</TableCell>
-                      <TableCell className="font-mono text-muted-foreground text-center">{v.seats}</TableCell>
-                      <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{v.odometer}</TableCell>
-                      <TableCell className="text-muted-foreground">{v.region}</TableCell>
-                      <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{v.lastService}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setModal(v)}>
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(v.id)}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+                      </TableHead>
+                    ))}
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+
+                <TableBody>
+                  {filtered.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={COLS.length + 1} className="py-20 text-center text-sm text-muted-foreground">
+                        No vehicles registered.
                       </TableCell>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                  ) : filtered.map(v => {
+                    const sm = STATUS_META[v.status] || STATUS_META['AVAILABLE'];
+                    const StatusIcon = sm.icon;
+                    return (
+                      <TableRow key={v.id} className="group">
+                        <TableCell className="font-mono font-semibold text-foreground whitespace-nowrap">{v.registrationNumber}</TableCell>
+                        <TableCell className="font-medium text-foreground whitespace-nowrap">{v.name}</TableCell>
+                        <TableCell>
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${sm.bg} ${sm.text}`}>
+                            <StatusIcon className="h-3 w-3" />
+                            {sm.label}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground whitespace-nowrap">{v.type}</TableCell>
+                        <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{v.maxLoadCapacity} kg</TableCell>
+                        <TableCell className="font-mono text-muted-foreground whitespace-nowrap">{v.odometer?.toLocaleString()} km</TableCell>
+                        <TableCell className="font-mono text-muted-foreground whitespace-nowrap">₹{v.acquisitionCost?.toLocaleString()}</TableCell>
+                        <TableCell className="text-muted-foreground">{v.region}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => openEditModal(v)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(v)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </div>
-
       </div>
     </>
   );

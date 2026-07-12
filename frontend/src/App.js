@@ -10,6 +10,9 @@ import SignUpPage from './components/SignUpPage';
 import VehiclesPage from './components/VehiclesPage';
 import DriversPage from './components/DriversPage';
 import MaintenancePage from './components/MaintenancePage';
+import TripsPage from './components/TripsPage';
+import FuelExpensesPage from './components/FuelExpensesPage';
+import AnalyticsPage from './components/AnalyticsPage';
 import { Button } from './components/ui/button';
 import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem
@@ -17,6 +20,8 @@ import {
 import {
   Table, TableHeader, TableBody, TableHead, TableRow, TableCell
 } from './components/ui/table';
+import { useAppContext } from './context/AppContext';
+import { userService } from './services/userService';
 
 // ─── Static Data ──────────────────────────────────────────────────────────────
 
@@ -206,14 +211,33 @@ function ComingSoon({ title }) {
 // ─── Shell layout (sidebar + header) ─────────────────────────────────────────
 
 function Shell({ darkMode, setDarkMode, onLogout }) {
+  const { currentOrg, organizations, selectOrg } = useAppContext();
+
   return (
     <div className="flex min-h-screen">
 
       {/* Sidebar */}
       <aside className="w-56 shrink-0 hidden md:flex flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
-        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-sidebar-border shrink-0">
-          <div className="h-7 w-7 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm grid place-items-center">T</div>
-          <span className="font-bold text-sm tracking-tight">TransitOps</span>
+        
+        {/* Brand with Org Selector */}
+        <div className="px-5 py-3 border-b border-sidebar-border shrink-0 space-y-2">
+          <div className="flex items-center gap-2.5">
+            <div className="h-7 w-7 rounded-lg bg-sidebar-primary text-sidebar-primary-foreground font-extrabold text-sm grid place-items-center">T</div>
+            <span className="font-bold text-sm tracking-tight">TransitOps</span>
+          </div>
+          
+          {organizations.length > 0 && currentOrg && (
+            <Select value={currentOrg.id} onValueChange={(id) => selectOrg(organizations.find(o => o.id === id))}>
+              <SelectTrigger className="h-7 text-[11px] bg-muted/40 border-sidebar-border">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {organizations.map(o => (
+                  <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
@@ -255,7 +279,9 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-14 shrink-0 border-b border-border bg-card/50 backdrop-blur sticky top-0 z-20 flex items-center justify-between px-6">
           <div>
-            <h1 className="text-sm font-semibold text-foreground leading-none">TransitOps</h1>
+            <h1 className="text-sm font-semibold text-foreground leading-none">
+              {currentOrg ? currentOrg.name : 'TransitOps'}
+            </h1>
             <p className="text-[11px] text-muted-foreground mt-0.5">Fleet Operations · July 2026</p>
           </div>
           <div className="flex items-center gap-2">
@@ -286,10 +312,10 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
             <Route path="/"            element={<Dashboard />} />
             <Route path="/fleet"       element={<VehiclesPage />} />
             <Route path="/drivers"     element={<DriversPage />} />
-            <Route path="/trips"       element={<ComingSoon title="Trips" />} />
+            <Route path="/trips"       element={<TripsPage />} />
             <Route path="/maintenance" element={<MaintenancePage />} />
-            <Route path="/fuel"        element={<ComingSoon title="Fuel & Expenses" />} />
-            <Route path="/analytics"   element={<ComingSoon title="Analytics" />} />
+            <Route path="/fuel"        element={<FuelExpensesPage />} />
+            <Route path="/analytics"   element={<AnalyticsPage />} />
             <Route path="/settings"    element={<ComingSoon title="Settings" />} />
             <Route path="*"            element={<Navigate to="/" replace />} />
           </Routes>
@@ -302,29 +328,170 @@ function Shell({ darkMode, setDarkMode, onLogout }) {
 // ─── Root App ─────────────────────────────────────────────────────────────────
 
 export default function App() {
-  const [auth,     setAuth    ] = useState('dashboard'); // 'login' | 'signup' | 'dashboard'
+  const { currentUser, currentOrg, createOrg, login, logout, reload } = useAppContext();
+  const [auth, setAuth] = useState('login'); // 'login' | 'signup' | 'dashboard' | 'org-setup'
   const [darkMode, setDarkMode] = useState(true);
   const navigate = useNavigate();
+
+  // Onboarding Organization setup form values
+  const [newOrgName, setNewOrgName] = useState('');
+
+  // Sync auth view with context session (runs initially or when session changes)
+  useEffect(() => {
+    if (currentUser) {
+      if (!currentOrg) {
+        setAuth('org-setup');
+      } else {
+        setAuth('dashboard');
+      }
+    } else {
+      setAuth('login');
+    }
+  }, [currentUser, currentOrg]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
+  const handleLoginSubmit = async ({ email, password }) => {
+    try {
+      // API call: Fetch users to find matching email
+      const res = await userService.list({ email });
+      const foundUser = res.data?.find(u => u.email === email);
+      if (foundUser) {
+        login(foundUser);
+      } else {
+        alert('User not found. Please sign up first.');
+      }
+    } catch (err) {
+      console.error('Login error:', err);
+      alert(err.message || 'Login failed.');
+    }
+  };
+
+  const handleSignUpSubmit = async ({ name, email, password }) => {
+    try {
+      // Split name into firstName & lastName
+      const parts = name.trim().split(' ');
+      const firstName = parts[0] || 'Dispatcher';
+      const lastName = parts.slice(1).join(' ') || '';
+
+      // Check if we need to create a default organization first if none exist
+      let orgIdToLink = currentOrg?.id;
+      if (!orgIdToLink) {
+        const orgRes = await createOrg('Acme Transit');
+        orgIdToLink = orgRes.id;
+      }
+
+      // Create new user in API
+      const res = await userService.create({
+        firstName,
+        lastName,
+        email,
+        password,
+        enabled: true,
+        organizationId: orgIdToLink
+      });
+
+      login(res.data);
+    } catch (err) {
+      console.error('Sign up error:', err);
+      alert(err.message || 'Sign up failed.');
+    }
+  };
+
+  const handleCreateOrgSubmit = async (e) => {
+    e.preventDefault();
+    if (!newOrgName.trim()) return;
+    try {
+      const org = await createOrg(newOrgName.trim());
+      // Link the current user to the new organization
+      if (currentUser) {
+        await userService.addToOrganization(currentUser.id, org.id);
+        await reload();
+      }
+    } catch (err) {
+      console.error('Create organization failed:', err);
+      alert(err.message || 'Failed to create organization.');
+    }
+  };
+
+  const devSwitcher = (
+    <div className="fixed bottom-5 right-5 z-50 flex items-center gap-1 bg-card border border-border shadow-lg rounded-xl p-1.5">
+      <span className="text-[9px] font-bold uppercase text-muted-foreground px-2 tracking-widest">View</span>
+      {['login', 'signup', 'dashboard'].map(v => (
+        <Button key={v} size="sm" variant={auth === v ? 'default' : 'ghost'}
+          className="h-7 text-[11px] rounded-md capitalize"
+          onClick={() => {
+            if (v === 'dashboard') {
+              setAuth('dashboard');
+            } else {
+              setAuth(v);
+            }
+          }}>
+          {v}
+        </Button>
+      ))}
+    </div>
+  );
+
   if (auth === 'login') {
     return (
-      <LoginPage
-        onLoginSubmit={({ email }) => { alert(`[Placeholder] POST /api/auth/login\nemail: ${email}`); }}
-        onNavigateToSignUp={() => setAuth('signup')}
-      />
+      <div className="relative min-h-screen">
+        <LoginPage
+          onLoginSubmit={handleLoginSubmit}
+          onNavigateToSignUp={() => setAuth('signup')}
+        />
+        {devSwitcher}
+      </div>
     );
   }
 
   if (auth === 'signup') {
     return (
-      <SignUpPage
-        onSignUpSubmit={({ name }) => { alert(`[Placeholder] POST /api/auth/signup\nname: ${name}`); }}
-        onNavigateToLogin={() => setAuth('login')}
-      />
+      <div className="relative min-h-screen">
+        <SignUpPage
+          onSignUpSubmit={handleSignUpSubmit}
+          onNavigateToLogin={() => setAuth('login')}
+        />
+        {devSwitcher}
+      </div>
+    );
+  }
+
+  if (auth === 'org-setup') {
+    return (
+      <div className="relative min-h-screen">
+        <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 transition-colors duration-300 font-sans">
+          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-lg p-8 sm:p-10 text-center space-y-6">
+            <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-primary text-primary-foreground font-black text-xl tracking-wider">T</div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-bold text-foreground">Welcome to TransitOps</h2>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Create an Organization to begin managing your fleet, drivers, and dispatches.
+              </p>
+            </div>
+            <form onSubmit={handleCreateOrgSubmit} className="space-y-4 text-left">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide block">Organization Name</label>
+                <input
+                  type="text"
+                  value={newOrgName}
+                  onChange={e => setNewOrgName(e.target.value)}
+                  placeholder="e.g. Acme Logistics"
+                  className="w-full rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full h-9 text-xs">Create Organization</Button>
+            </form>
+            <button onClick={logout} className="text-[11px] text-muted-foreground hover:text-foreground underline cursor-pointer">
+              Sign Out
+            </button>
+          </div>
+        </div>
+        {devSwitcher}
+      </div>
     );
   }
 
@@ -333,20 +500,9 @@ export default function App() {
       <Shell
         darkMode={darkMode}
         setDarkMode={setDarkMode}
-        onLogout={() => { navigate('/'); setAuth('login'); }}
+        onLogout={() => { logout(); navigate('/'); }}
       />
-
-      {/* Dev Preview Switcher */}
-      <div className="fixed bottom-5 right-5 z-50 flex items-center gap-1 bg-card border border-border shadow-lg rounded-xl p-1.5">
-        <span className="text-[9px] font-bold uppercase text-muted-foreground px-2 tracking-widest">View</span>
-        {['login', 'signup', 'dashboard'].map(v => (
-          <Button key={v} size="sm" variant={auth === v ? 'default' : 'ghost'}
-            className="h-7 text-[11px] rounded-md capitalize"
-            onClick={() => setAuth(v)}>
-            {v}
-          </Button>
-        ))}
-      </div>
+      {devSwitcher}
     </div>
   );
 }
